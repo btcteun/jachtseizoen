@@ -1,0 +1,16 @@
+services:
+  jachtseizoen:
+    build: .
+    image: jachtseizoen:latest
+    container_name: jachtseizoen
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000" # alleen lokaal; zet je reverse proxy (HTTPS) hiervoor
+    volumes:
+      - jachtseizoen-data:/data
+    environment:
+      - TZ=Europe/Amsterdam
+      # - JOIN_RADIUS_M=50
+      # - DELETE_AFTER_FINISH_HOURS=3
+volumes:
+  jachtseizoen-data:

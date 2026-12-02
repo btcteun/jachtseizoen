@@ -1,0 +1,13 @@
+{
+  "name": "jachtseizoen",
+  "version": "1.0.0",
+  "description": "Jachtseizoen: buitenspel-app (PWA) met spelcode, zoekgebied en locaties delen.",
+  "private": true,
+  "license": "MIT",
+  "main": "server.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  }
+}
