@@ -1,8 +1,10 @@
 // Service worker: bewaart de app zelf, zodat hij snel opent en installeerbaar is.
 // Spelgegevens (/api) en kaarttegels gaan altijd via het netwerk.
-const CACHE = 'jachtseizoen-v1';
+const CACHE = 'jachtseizoen-v3';
 const SHELL = ['/', '/index.html', '/style.css', '/app.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png',
-  '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css'];
+  '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css',
+  '/fonts/montserrat-latin-500-normal.woff2', '/fonts/montserrat-latin-700-normal.woff2',
+  '/fonts/montserrat-latin-800-normal.woff2', '/fonts/montserrat-latin-900-normal.woff2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

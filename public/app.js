@@ -40,17 +40,65 @@ function toast(text, ms = 3000) {
 }
 function buzz(pattern) { try { navigator.vibrate && navigator.vibrate(pattern); } catch {} }
 
-// Eenvoudig pop-upvenster. buttons: [{label, cls, value}]
-function modal(html, buttons = [{ label: 'OK', value: true }]) {
+// Pictogrammen zoals in de UI-mockups (tekens, geen afbeeldingen)
+// Pictogrammen als inline SVG (kleur via currentColor). 'f' = gevuld, 's' = lijn.
+const ico = (kind, d, extra = '') => `<svg class="i ${kind} ${extra}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const MASK_D = '<path fill-rule="evenodd" d="M1.5 9.3C1.5 7.5 2.9 6 4.7 6c2.1 0 3.6 1.1 7.3 1.1S17.2 6 19.3 6c1.8 0 3.2 1.5 3.2 3.3 0 4.3-2.6 7.5-5.8 7.5-2.1 0-3.1-1.7-4.7-1.7s-2.6 1.7-4.7 1.7c-3.2 0-5.8-3.2-5.8-7.5zm4.2 1.9c0 1 1 1.8 2.3 1.8s2.3-.8 2.3-1.8-1-1.7-2.3-1.7-2.3.7-2.3 1.7zm8.3 0c0 1 1 1.8 2.3 1.8s2.3-.8 2.3-1.8-1-1.7-2.3-1.7-2.3.7-2.3 1.7z"/>';
+const STAR_D = '<path d="M12 2.2l3 6.1 6.7 1-4.9 4.7 1.2 6.7L12 17.5l-6 3.2 1.2-6.7-4.9-4.7 6.7-1z"/>';
+const I = {
+  chev: ico('s', '<path d="M9 5l7 7-7 7"/>', 'chev'),
+  back: ico('s', '<path d="M19 12H5M11 5l-7 7 7 7"/>'),
+  more: ico('f', '<circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>'),
+  close: ico('s', '<path d="M6 6l12 12M18 6L6 18"/>'),
+  pin: ico('f', '<path fill-rule="evenodd" d="M12 22.5s-7.5-6.6-7.5-12.6a7.5 7.5 0 0 1 15 0c0 6-7.5 12.6-7.5 12.6zm0-9.6a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/>'),
+  target: ico('s', '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5"/>'),
+  star: ico('f', STAR_D),
+  mask: ico('f', MASK_D),
+  clock: ico('s', '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 2M3.8 6.2L7 3.3M20.2 6.2L17 3.3M6.5 20.5l-1.3 1.6M17.5 20.5l1.3 1.6"/>'),
+  hourglass: ico('s', '<path d="M6 2.5h12M6 21.5h12M7.5 2.5v3.3c0 2.2 4.5 4.4 4.5 6.2s-4.5 4-4.5 6.2v3.3M16.5 2.5v3.3c0 2.2-4.5 4.4-4.5 6.2s4.5 4 4.5 6.2v3.3"/>'),
+  warn: ico('f', '<path fill-rule="evenodd" d="M12 2.5L23 21.5H1zm-1.1 6.3h2.2l-.3 6.6h-1.6zm1.1 8.3a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/>'),
+  log: ico('s', '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>'),
+  menu: ico('s', '<path d="M4 7h16M4 12h16M4 17h16"/>'),
+  pause: ico('f', '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>'),
+  live: ico('f', '<circle cx="12" cy="12" r="6"/>'),
+  user: ico('f', '<circle cx="12" cy="7.5" r="4.5"/><path d="M3 21.5c0-5 4-8 9-8s9 3 9 8z"/>'),
+  shield: ico('f', '<path fill-rule="evenodd" d="M12 1.8l8.8 3.3v6.6c0 5.6-3.8 9.6-8.8 10.9-5-1.3-8.8-5.3-8.8-10.9V5.1zm0 4.9l1.5 3.1 3.4.5-2.5 2.4.6 3.4-3-1.6-3 1.6.6-3.4-2.5-2.4 3.4-.5z"/>'),
+};
+// Trofee met lauwerkrans voor het eindscherm
+const TROPHY = `<svg class="trophy" viewBox="0 0 120 104" aria-hidden="true">
+  <defs><linearGradient id="goud" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe58a"/><stop offset=".5" stop-color="#ffc21a"/><stop offset="1" stop-color="#c98000"/></linearGradient></defs>
+  <g fill="#ffc21a">${[[24, 91, -62], [15, 78, -38], [11, 64, -16], [11, 50, 4], [15, 36, 24]].map(([xl, y, rot]) =>
+    `<ellipse cx="${xl}" cy="${y}" rx="3.8" ry="7.5" transform="rotate(${rot} ${xl} ${y})"/><ellipse cx="${120 - xl}" cy="${y}" rx="3.8" ry="7.5" transform="rotate(${-rot} ${120 - xl} ${y})"/>`).join('')}</g>
+  <path d="M33 97c9 4 18 6 27 6s18-2 27-6" fill="none" stroke="#ffc21a" stroke-width="2.5"/>
+  <path d="M41 14h38v20c0 13-8.5 23-19 23S41 47 41 34z" fill="url(#goud)"/>
+  <path d="M41 19H31c0 11 5 17.5 11.5 18.5M79 19h10c0 11-5 17.5-11.5 18.5" fill="none" stroke="#ffc21a" stroke-width="4.5"/>
+  <rect x="55.5" y="56" width="9" height="12" fill="#c98000"/><rect x="45" y="68" width="30" height="8" rx="2" fill="url(#goud)"/><rect x="40" y="76" width="40" height="9" rx="2.5" fill="#ffc21a"/>
+  <path d="M60 22l3.2 6.4 7 1-5.1 5 1.2 7L60 38.1l-6.3 3.3 1.2-7-5.1-5 7-1z" fill="#fff3c4"/>
+</svg>`;
+// Rennende kinderen (silhouetten) voor het startscherm
+const runner = (x, sc) => `<g transform="translate(${x} ${100 - 92 * sc}) scale(${sc})">
+  <circle cx="26" cy="10" r="8"/>
+  <path d="M23 21l-7 27M21 28l-13 8M22 27l13 7 7-9M16 48l13 13-3 22M16 48l-9 14-14 3" fill="none" stroke="currentColor" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+</g>`;
+const RUNNERS = `<svg class="runners" viewBox="0 0 300 100" aria-hidden="true" fill="currentColor">${runner(22, .8)}${runner(92, 1)}${runner(168, .72)}${runner(226, .9)}</svg>`;
+const STRIPE = (green) => `<div class="bottom-stripe ${green ? 'green-stripe' : ''}" aria-hidden="true"></div>`;
+
+// Pop-upvenster. buttons: [{label, cls, value}]; opts: {close, icon, eyebrow, left}. Het kruisje geeft null terug.
+function modal(html, buttons = [{ label: 'OK', value: true }], opts = {}) {
   return new Promise((resolve) => {
     const m = $('#modal');
-    m.innerHTML = `<div class="box">${html}<div class="btns" style="margin-top:1rem">${buttons
-      .map((b, i) => `<button class="btn ${b.cls || ''}" data-i="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
+    m.innerHTML = `<div class="dialog ${opts.left ? 'left' : ''}">
+      ${opts.close ? `<button class="close" data-x aria-label="Sluiten">${I.close}</button>` : ''}
+      ${opts.icon ? `<div class="target-icon">${opts.icon}</div>` : ''}
+      ${opts.eyebrow ? `<p class="eyebrow">${esc(opts.eyebrow)}</p>` : ''}
+      ${html}
+      <div class="dialog-actions ${buttons.length === 2 ? '' : 'stack'}">${buttons
+        .map((b, i) => `<button class="${b.cls || 'primary'}" data-i="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
     m.classList.remove('hidden');
-    m.querySelectorAll('[data-i]').forEach((btn) => btn.addEventListener('click', () => {
-      m.classList.add('hidden'); m.innerHTML = '';
-      resolve(buttons[+btn.dataset.i].value);
-    }));
+    const done = (val) => { m.classList.add('hidden'); m.innerHTML = ''; resolve(val); };
+    m.querySelectorAll('[data-i]').forEach((btn) => btn.addEventListener('click', () => done(buttons[+btn.dataset.i].value)));
+    const x = m.querySelector('[data-x]');
+    if (x) x.addEventListener('click', () => done(null));
   });
 }
 const closeModal = () => { $('#modal').classList.add('hidden'); $('#modal').innerHTML = ''; };
@@ -135,6 +183,7 @@ const Wake = {
   },
   off() { this.wanted = false; if (this.lock) this.lock.release(); this.lock = null; },
 };
+window.addEventListener('popstate', () => { if (!Game.view) go(location.pathname === '/stats' ? 'stats' : 'home'); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && Wake.wanted) Wake.on();
   if (document.visibilityState === 'visible' && Game.view) Game.sendLocation(true);
@@ -147,14 +196,14 @@ function makeMap(el, center, zoom = 16) {
   L.tileLayer(TILE_URL, { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
   return map;
 }
-const meIcon = () => L.circleMarker([0, 0], { radius: 9, color: 'white', weight: 3, fillColor: '#2563eb', fillOpacity: 1 });
+const meIcon = () => L.marker([0, 0], { icon: L.divIcon({ className: 'me-icon', html: '<span></span>', iconSize: [18, 18] }), interactive: false, zIndexOffset: 1000 });
 
 // ------------------------------------------------------------------ router
 const app = $('#app');
 function go(screen, arg) {
   Game.teardown();
   closeModal();
-  ({ home: renderHome, create: renderCreate, join: renderJoin, game: renderGame })[screen](arg);
+  ({ home: renderHome, create: renderCreate, join: renderJoin, game: renderGame, stats: renderStats })[screen](arg);
   window.scrollTo(0, 0);
 }
 
@@ -162,36 +211,95 @@ function go(screen, arg) {
 function renderHome() {
   const s = Session.get();
   app.innerHTML = `
-    <div class="home">
-      <div class="logo">🏃‍♂️🔦</div>
-      <h1>Jachtseizoen</h1>
-      <p>Boeven vluchten, jagers zoeken. Wie wint?</p>
-      ${s ? `<button class="btn oranje" id="resume">Terug naar spel ${esc(s.code)}</button>` : ''}
-      <button class="btn wit" id="join">Meedoen met een code</button>
-      <button class="btn" id="create" style="background:#065f46">Nieuw spel maken</button>
-      <p class="muted" style="color:#fff;opacity:.8;margin-top:1rem">Geen account nodig. Je locatie wordt alleen gedeeld tijdens het spel en alles wordt na afloop gewist.</p>
+    <div class="screen start-screen">
+      <div class="radar radar-large" aria-hidden="true"><i></i><b></b><span class="dot d1"></span><span class="dot d2"></span><span class="dot d3"></span></div>
+      <div class="hero-title"><small>TACTISCH BUITENSPEL</small><div class="brackets"><h1>JACHTSEIZOEN</h1><p>VLUCHTEN. ZOEKEN. PAKKEN!</p></div></div>
+      <div class="silhouettes">${RUNNERS}</div>
+      <div class="actions">
+        ${s ? `<button class="yes" id="resume">TERUG NAAR SPEL ${esc(s.code)}</button>` : ''}
+        <button class="primary" id="join">MEEDOEN ${I.chev}</button>
+        <button class="secondary" id="create">NIEUW SPEL ${I.chev}</button>
+      </div>
+      <button class="menu-btn" id="stats" style="width:auto;margin:-10px 0 6px">STATISTIEKEN ${I.chev}</button>
+      <div class="footline">Geen account nodig · Speel samen buiten · Alles wordt na afloop gewist</div>
+      ${STRIPE()}
     </div>`;
   $('#join').onclick = () => go('join');
   $('#create').onclick = () => go('create');
+  $('#stats').onclick = () => { history.pushState(null, '', '/stats'); go('stats'); };
   if (s) $('#resume').onclick = () => go('game');
+}
+
+const topbar = (title, back = true) => `<div class="topbar">${back ? `<button class="tbtn" id="back" aria-label="Terug">${I.back}</button>` : '<span></span>'}<b>${title}</b><span></span></div>`;
+
+// ------------------------------------------------------------------ statistieken
+async function renderStats() {
+  app.innerHTML = `
+    <div class="screen">
+      ${topbar('Statistieken')}
+      <div class="content" id="statbody"><p class="muted center">Laden…</p></div>
+      ${STRIPE(true)}
+    </div>`;
+  $('#back').onclick = () => { history.replaceState(null, '', '/'); go('home'); };
+  let st;
+  try {
+    const res = await fetch('/api/stats');
+    if (!res.ok) throw new Error();
+    st = await res.json();
+  } catch {
+    $('#statbody').innerHTML = '<div class="error">De statistieken konden niet worden geladen.</div>';
+    return;
+  }
+  const el = $('#statbody');
+  if (!el) return; // al weg genavigeerd
+  const MAANDEN = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+  const maxM = Math.max(1, ...st.months.map((m) => m.count));
+  const maxR = Math.max(1, ...st.regions.map((r) => r.count));
+  const tile = (cls, ic, v, l) => `<div class="hud-tile ${cls}">${ic}<b>${v}</b><small>${l}</small></div>`;
+  el.innerHTML = `
+    <p class="eyebrow">Jachtseizoen in cijfers</p>
+    <div class="stat-grid">
+      ${tile('orange-tile', I.target, st.started, 'Spellen gespeeld')}
+      ${tile('green-tile', I.star, st.finished, 'Afgerond')}
+      ${tile('blue-tile', I.user, String(st.avgPlayers).replace('.', ','), 'Gem. spelers')}
+      ${tile('', I.clock, `${st.avgMinutes} min`, 'Gem. speelduur')}
+    </div>
+    <p class="muted">${st.created} spellen aangemaakt · ${st.modes.time} met vaste tijd · ${st.modes.catch} tot gepakt · ${Math.round(st.minutes / 60)} uur gespeeld in totaal</p>
+
+    <div class="section-head"><b>Spellen per maand</b><span>laatste 12</span></div>
+    ${st.months.length ? `<div class="bars">${st.months.map((m) => {
+      const [y, mo] = m.month.split('-');
+      return `<div class="bar"><span class="n">${m.count}</span><i style="height:${Math.max(4, Math.round((m.count / maxM) * 100))}%"></i><small>${MAANDEN[+mo - 1]}<br>${y.slice(2)}</small></div>`;
+    }).join('')}</div>` : '<p class="muted">Nog geen spellen gespeeld.</p>'}
+
+    <div class="section-head"><b>Top gemeenten</b><span>${st.regions.length}</span></div>
+    ${st.regions.length ? `<div class="regions">${st.regions.slice(0, 15).map((r, i) => `
+      <div class="region"><span class="rank">${i + 1}</span><b>${esc(r.name)}</b><span class="cnt">${r.count}</span>
+        <i style="width:${Math.max(3, Math.round((r.count / maxR) * 100))}%"></i></div>`).join('')}</div>` : '<p class="muted">Nog geen gegevens.</p>'}
+
+    <div class="notice blue"><span class="notice-icon">${I.pin}</span><div><strong>Privacy</strong><p>We bewaren alleen aantallen per gemeente, geen namen of locaties.</p></div></div>
+    <button class="secondary" id="tohome">${I.back}&nbsp; TERUG NAAR START</button>`;
+  $('#tohome').onclick = () => { history.replaceState(null, '', '/'); go('home'); };
 }
 
 // ------------------------------------------------------------------ meedoen
 function renderJoin(prefill) {
   const code = prefill || new URLSearchParams(location.search).get('code') || '';
   app.innerHTML = `
-    <div class="page">
-      <button class="back" id="back">← Terug</button>
-      <div class="card">
-        <h2>Meedoen</h2>
+    <div class="screen">
+      ${topbar('Meedoen')}
+      <div class="content" style="padding-top:30px;gap:14px">
+        <p class="eyebrow">Verbind met je team</p>
+        <p class="lead">Voer de spelcode in en kies een bijnaam.</p>
         <label for="code">Spelcode</label>
-        <input id="code" class="code" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" value="${esc(code)}">
-        <label for="name">Je bijnaam</label>
-        <input id="name" type="text" maxlength="16" autocomplete="off" value="${esc(Session.lastName)}" placeholder="Geen echte naam nodig">
-        <p class="muted">Je moet bij de spelleider staan (binnen 50 m). De app vraagt daarom om je locatie.</p>
+        <input id="code" class="code-input" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="•••••">
+        <label for="name">Bijnaam</label>
+        <div class="field">${I.user}<input id="name" type="text" maxlength="16" autocomplete="off" value="${esc(Session.lastName)}" placeholder="Bijnaam"></div>
         <div id="err"></div>
-        <button class="btn" id="go">Meedoen</button>
+        <button class="primary" id="go">MEEDOEN ${I.chev}</button>
+        <div class="notice" style="margin-top:8px"><span class="notice-icon orange">${I.pin}</span><div><strong>Sta dichtbij de spelleider</strong><p>Je moet binnen 50 meter van de spelleider staan om mee te doen.</p></div></div>
       </div>
+      ${STRIPE()}
     </div>`;
   $('#back').onclick = () => go('home');
   $('#go').onclick = async () => {
@@ -201,17 +309,17 @@ function renderJoin(prefill) {
     $('#err').innerHTML = '';
     if (code.length !== 5) return ($('#err').innerHTML = '<div class="error">De code heeft 5 tekens.</div>');
     if (!name) return ($('#err').innerHTML = '<div class="error">Vul een bijnaam in.</div>');
-    btn.disabled = true; btn.textContent = 'Locatie bepalen…';
+    btn.disabled = true; btn.textContent = 'LOCATIE BEPALEN…';
     try {
       const pos = await Geo.once();
-      btn.textContent = 'Meedoen…';
+      btn.textContent = 'MEEDOEN…';
       const r = await api('POST', `/${code}/join`, { name, location: pos });
       Session.set(r); Session.lastName = name;
       history.replaceState(null, '', '/');
       go('game');
     } catch (e) {
       $('#err').innerHTML = `<div class="error">${esc(e.message)}</div>`;
-      btn.disabled = false; btn.textContent = 'Meedoen';
+      btn.disabled = false; btn.innerHTML = `MEEDOEN ${I.chev}`;
     }
   };
 }
@@ -219,64 +327,52 @@ function renderJoin(prefill) {
 // ------------------------------------------------------------------ instellingen (aanmaken + wijzigen)
 const DEFAULTS = {
   area: null, intervalMin: 5, mode: 'time', durationMin: 60, returnMin: 5, catchTarget: 0,
-  boevenZienElkaar: false, roleMode: 'random', hunterCount: 1, spot: { enabled: true, everyMin: 15, durationMin: 5 },
+  boevenZienElkaar: false, roleMode: 'random', spot: { enabled: true, everyMin: 15, offlineMin: 5, onlineMin: 5 },
 };
 
 function settingsForm(s) {
+  const num = (id, min, max, val) => `<span class="unit"><input id="${id}" type="number" inputmode="numeric" min="${min}" max="${max}" value="${val}">min</span>`;
+  const tile = (id, min, max, val, label) => `<label><span class="num"><input id="${id}" type="number" inputmode="numeric" min="${min}" max="${max}" value="${val}">min</span><small>${label}</small></label>`;
   return `
-    <div class="card">
-      <h3>Zoekgebied</h3>
-      <p class="muted">Tik op de kaart om het midden te kiezen. Kies daarna hoe groot het gebied is.</p>
+      <label>Kies het zoekgebied</label>
       <div id="setmap" class="mapbox"></div>
-      <label>Straal: <span id="rval">${s.area ? s.area.radius : 300}</span> m</label>
-      <input id="radius" type="range" min="100" max="1000" step="50" value="${s.area ? s.area.radius : 300}">
-      <button class="btn grijs klein" id="here" type="button">📍 Midden op mijn plek</button>
-    </div>
-    <div class="card">
-      <h3>Spelregels</h3>
+      <div class="maphint">TIK OP DE KAART VOOR HET MIDDEN</div>
+      <div class="range-row">
+        <input id="radius" type="range" min="50" max="1000" step="25" value="${s.area ? s.area.radius : 300}" aria-label="Straal">
+        <b><span id="rval">${s.area ? s.area.radius : 300}</span> m</b>
+      </div>
+      <button class="secondary small-btn" id="here" type="button">${I.pin} MIDDEN OP MIJN PLEK</button>
+
       <label>Spelvorm</label>
-      <div class="seg" id="mode">
-        <button type="button" data-v="time" class="${s.mode === 'time' ? 'on' : ''}">Vaste tijd</button>
-        <button type="button" data-v="catch" class="${s.mode === 'catch' ? 'on' : ''}">Tot gepakt</button>
+      <div class="segmented" id="mode">
+        <button type="button" data-v="time" class="${s.mode === 'time' ? 'selected' : ''}">Vaste tijd</button>
+        <button type="button" data-v="catch" class="${s.mode === 'catch' ? 'selected' : ''}">Tot gepakt</button>
       </div>
       <div id="mode-time" class="${s.mode === 'time' ? '' : 'hidden'}">
-        <div class="row">
-          <div><label for="durationMin">Speeltijd (min)</label><input id="durationMin" type="number" min="5" max="480" value="${s.durationMin}"></div>
-          <div><label for="returnMin">Gepakt: terug na (min)</label><input id="returnMin" type="number" min="0" max="120" value="${s.returnMin}"></div>
-        </div>
+        <div class="setting"><label for="durationMin">Speeltijd</label>${num('durationMin', 5, 480, s.durationMin)}</div>
+        <div class="setting"><label for="returnMin">Gepakt: terug na</label>${num('returnMin', 0, 120, s.returnMin)}</div>
       </div>
       <div id="mode-catch" class="${s.mode === 'catch' ? '' : 'hidden'}">
-        <label for="catchTarget">Spel stopt als er zoveel boeven gepakt zijn</label>
-        <select id="catchTarget">
+        <div class="setting"><label for="catchTarget">Stop bij gepakt</label><span class="unit"><select id="catchTarget">
           <option value="0" ${s.catchTarget === 0 ? 'selected' : ''}>Alle boeven</option>
           ${Array.from({ length: 20 }, (_, i) => i + 1).map((n) => `<option value="${n}" ${s.catchTarget === n ? 'selected' : ''}>${n}</option>`).join('')}
-        </select>
+        </select></span></div>
       </div>
-      <label for="intervalMin">Boeven delen hun locatie elke (min)</label>
-      <input id="intervalMin" type="number" min="1" max="60" value="${s.intervalMin}">
-      <label class="check"><input id="bze" type="checkbox" ${s.boevenZienElkaar ? 'checked' : ''}> Boeven zien elkaar op de kaart</label>
-    </div>
-    <div class="card">
-      <h3>Rollen</h3>
-      <div class="seg" id="roleMode">
-        <button type="button" data-v="random" class="${s.roleMode === 'random' ? 'on' : ''}">Willekeurig</button>
-        <button type="button" data-v="manual" class="${s.roleMode === 'manual' ? 'on' : ''}">Zelf indelen</button>
+      <div class="setting"><label for="intervalMin">Interval locatie delen</label>${num('intervalMin', 1, 60, s.intervalMin)}</div>
+      <div class="setting"><label for="bze">Boeven zien elkaar</label><span class="toggle"><input id="bze" type="checkbox" ${s.boevenZienElkaar ? 'checked' : ''}><span></span></span></div>
+
+      <label for="roleMode">Rolverdeling</label>
+      <select id="roleMode">
+        <option value="random" ${s.roleMode === 'random' ? 'selected' : ''}>Willekeurig</option>
+        <option value="manual" ${s.roleMode === 'manual' ? 'selected' : ''}>Zelf indelen</option>
+      </select>
+      <p class="explain">Willekeurig: evenveel jagers als boeven; bij een oneven aantal één jager meer.</p>
+
+      <div class="setting" style="margin-top:6px"><label for="spotOn">Offline / online-plek</label><span class="toggle"><input id="spotOn" type="checkbox" ${s.spot.enabled ? 'checked' : ''}><span></span></span></div>
+      <div class="triple">
+        ${tile('spotEvery', 2, 120, s.spot.everyMin, 'NIEUWE PLEK')}${tile('spotOff', 1, 60, s.spot.offlineMin, 'OFFLINE')}${tile('spotOnl', 1, 60, s.spot.onlineMin, 'ONLINE')}
       </div>
-      <div id="rm-random" class="${s.roleMode === 'random' ? '' : 'hidden'}">
-        <label for="hunterCount">Aantal jagers</label>
-        <input id="hunterCount" type="number" min="1" max="20" value="${s.hunterCount}">
-      </div>
-      <p class="muted">De rollen worden verdeeld als iedereen is aangemeld.</p>
-    </div>
-    <div class="card">
-      <h3>Offline/online-plek</h3>
-      <label class="check"><input id="spotOn" type="checkbox" ${s.spot.enabled ? 'checked' : ''}> Aan</label>
-      <p class="muted">De app kiest steeds een geheime plek in het gebied. De eerste boef die er is gaat offline, de laatste deelt live de eigen locatie.</p>
-      <div class="row">
-        <div><label for="spotEvery">Nieuwe plek elke (min)</label><input id="spotEvery" type="number" min="2" max="120" value="${s.spot.everyMin}"></div>
-        <div><label for="spotDur">Hoe lang (min)</label><input id="spotDur" type="number" min="1" max="60" value="${s.spot.durationMin}"></div>
-      </div>
-    </div>`;
+      <p class="explain">De eerste boef bij de geheime plek gaat offline, de laatste deelt live de eigen locatie.</p>`;
 }
 
 // Koppelt het formulier aan een kaart; geeft een functie terug die de instellingen leest.
@@ -290,8 +386,8 @@ function bindSettings(s) {
     if (!st.area) return;
     const c = [st.area.center.lat, st.area.center.lng];
     if (!circle) {
-      circle = L.circle(c, { radius: st.area.radius, color: '#16a34a', fillOpacity: 0.12 }).addTo(map);
-      marker = L.circleMarker(c, { radius: 6, color: '#14532d', fillOpacity: 1 }).addTo(map);
+      circle = L.circle(c, { radius: st.area.radius, color: '#00aaff', weight: 2, fillColor: '#0066ff', fillOpacity: 0.2, className: 'glow-blue' }).addTo(map);
+      marker = L.marker(c, { icon: L.divIcon({ className: 'pin-icon', html: I.pin, iconSize: [32, 32], iconAnchor: [16, 30] }), interactive: false }).addTo(map);
     } else { circle.setLatLng(c).setRadius(st.area.radius); marker.setLatLng(c); }
     map.fitBounds(circle.getBounds(), { padding: [20, 20] });
   };
@@ -311,41 +407,38 @@ function bindSettings(s) {
   const seg = (id, key, toggles) => {
     $(`#${id}`).querySelectorAll('button').forEach((b) => (b.onclick = () => {
       st[key] = b.dataset.v;
-      $(`#${id}`).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      $(`#${id}`).querySelectorAll('button').forEach((x) => x.classList.toggle('selected', x === b));
       Object.entries(toggles).forEach(([v, el]) => $(el).classList.toggle('hidden', v !== st[key]));
     }));
   };
   seg('mode', 'mode', { time: '#mode-time', catch: '#mode-catch' });
-  seg('roleMode', 'roleMode', { random: '#rm-random' });
 
   return () => ({
     area: st.area,
     mode: st.mode,
-    roleMode: st.roleMode,
+    roleMode: $('#roleMode').value,
     durationMin: +$('#durationMin').value,
     returnMin: +$('#returnMin').value,
     catchTarget: +$('#catchTarget').value,
     intervalMin: +$('#intervalMin').value,
     boevenZienElkaar: $('#bze').checked,
-    hunterCount: +$('#hunterCount').value,
-    spot: { enabled: $('#spotOn').checked, everyMin: +$('#spotEvery').value, durationMin: +$('#spotDur').value },
+    spot: { enabled: $('#spotOn').checked, everyMin: +$('#spotEvery').value, offlineMin: +$('#spotOff').value, onlineMin: +$('#spotOnl').value },
   });
 }
 
 function renderCreate() {
   Geo.start();
   app.innerHTML = `
-    <div class="page">
-      <button class="back" id="back">← Terug</button>
-      <div class="card">
-        <h2>Nieuw spel</h2>
-        <label for="name">Je bijnaam (jij bent de spelleider)</label>
-        <input id="name" type="text" maxlength="16" autocomplete="off" value="${esc(Session.lastName)}">
-        <p class="muted">Als spelleider speel je zelf ook mee, als jager of als boef.</p>
+    <div class="screen">
+      ${topbar('Nieuw spel')}
+      <div class="content form-content">
+        <label for="name">Bijnaam spelleider</label>
+        <div class="field">${I.user}<input id="name" type="text" maxlength="16" autocomplete="off" value="${esc(Session.lastName)}" placeholder="Jij speelt zelf ook mee"></div>
+        ${settingsForm(DEFAULTS)}
+        <div id="err"></div>
+        <button class="primary" id="go" style="margin-top:8px">SPEL AANMAKEN ${I.chev}</button>
       </div>
-      ${settingsForm(DEFAULTS)}
-      <div id="err"></div>
-      <button class="btn" id="go">Spel aanmaken</button>
+      ${STRIPE()}
     </div>`;
   $('#back').onclick = () => go('home');
   const read = bindSettings(DEFAULTS);
@@ -357,14 +450,14 @@ function renderCreate() {
     const err = (m) => { $('#err').innerHTML = `<div class="error">${esc(m)}</div>`; };
     if (!name) return err('Vul je bijnaam in.');
     if (!settings.area) return err('Tik op de kaart om het zoekgebied te kiezen.');
-    btn.disabled = true; btn.textContent = 'Locatie bepalen…';
+    btn.disabled = true; btn.textContent = 'LOCATIE BEPALEN…';
     try {
       const pos = await Geo.once();
       const r = await api('POST', '', { name, settings, location: pos });
       Session.set(r); Session.lastName = name;
       go('game');
     } catch (e) {
-      err(e.message); btn.disabled = false; btn.textContent = 'Spel aanmaken';
+      err(e.message); btn.disabled = false; btn.innerHTML = `SPEL AANMAKEN ${I.chev}`;
     }
   };
 }
@@ -410,16 +503,14 @@ function renderGame() {
   const s = Session.get();
   if (!s) return go('home');
   app.innerHTML = `
-    <div class="game">
-      <div class="topbar">
-        <div class="title">Jachtseizoen <span id="tcode" class="muted" style="color:#bbf7d0"></span></div>
-        <span id="trole"></span>
-        <button class="iconbtn" id="tlog">Logboek</button>
-        <button class="iconbtn" id="tmenu">☰</button>
+    <div class="game" id="game" data-role="none" data-status="lobby">
+      <div class="topbar"><span class="tcode" id="tcode"></span><b id="ttitle">Lobby</b><button class="tbtn" id="tmenu" aria-label="Menu">${I.more}</button></div>
+      <div class="mapwrap">
+        <div class="gamemap" id="gamemap"></div>
+        <div class="hud" id="hud"></div>
+        <div class="banners" id="banners"></div>
       </div>
-      <div class="banners" id="banners"></div>
-      <div class="gamemap" id="gamemap"></div>
-      <div class="panel" id="panel"><p class="center muted">Verbinden…</p></div>
+      <div class="game-panel" id="panel"><p class="center muted">Verbinden…</p></div>
     </div>`;
 
   Game.map = makeMap($('#gamemap'), null);
@@ -440,7 +531,6 @@ function renderGame() {
   if (Geo.pos) Game.onPos(Geo.pos);
   Game.sendTimer = setInterval(() => Game.sendLocation(false), 5000);
 
-  $('#tlog').onclick = showLog;
   $('#tmenu').onclick = showMenu;
 
   connect(s);
@@ -476,7 +566,7 @@ function onView(v) {
     if (prev.me.caught && !v.me.caught && v.status === 'running') { buzz(300); toast('Je bent weer in het spel!'); }
     if (!prev.me.offlineUntil && v.me.offlineUntil) { buzz([100, 50, 100]); toast('Je bent offline! Niemand ziet je.', 4000); }
     if (!prev.me.onlineUntil && v.me.onlineUntil) { buzz([400, 100, 400]); toast('Je deelt nu LIVE je locatie!', 4000); }
-    if (v.spot && (!prev.spot || prev.spot.createdAt !== v.spot.createdAt) && v.me.role === 'boef') { buzz([100, 50, 100, 50, 100]); toast('Nieuwe plek op de kaart! ⭐', 4000); }
+    if (v.spot && (!prev.spot || prev.spot.createdAt !== v.spot.createdAt) && v.me.role === 'boef') { buzz([100, 50, 100, 50, 100]); toast('Nieuwe geheime plek op de kaart!', 4000); }
   }
   if (v.status === 'running' || v.status === 'paused' || v.status === 'lobby') Wake.on(); else Wake.off();
 
@@ -484,25 +574,37 @@ function onView(v) {
   if (v.me.pendingCatch && !Game.shownCatch) {
     Game.shownCatch = true;
     buzz([300, 100, 300, 100, 300]);
-    modal(`<h2>Gepakt?</h2><p><b>${esc(v.me.pendingCatch.byName)}</b> zegt dat je gepakt bent. Klopt dat?</p>`,
-      [{ label: 'Ja, gepakt', cls: 'rood', value: true }, { label: 'Nee', cls: 'grijs', value: false }])
-      .then((accept) => api('POST', `/${v.code}/confirm-catch`, { accept }).catch((e) => toast(e.message)))
+    modal(`<h2>Gepakt?</h2><p>Ben je getikt door <b>${esc(v.me.pendingCatch.byName)}</b>?</p>`,
+      [{ label: 'Ja', cls: 'yes', value: true }, { label: 'Nee', cls: 'secondary', value: false }],
+      { icon: I.target, eyebrow: 'Controlemelding' })
+      .then((accept) => accept !== null && api('POST', `/${v.code}/confirm-catch`, { accept }).catch((e) => toast(e.message)))
       .finally(() => { Game.shownCatch = false; });
   }
   if (!v.me.pendingCatch && Game.shownCatch) { closeModal(); Game.shownCatch = false; }
 
   $('#tcode').textContent = v.code;
-  $('#trole').innerHTML = roleBadge(v.me);
-  drawMap();
+  $('#game').dataset.role = v.me.role || 'none';
+  $('#game').dataset.status = v.status;
+  $('#ttitle').textContent = v.status === 'lobby' ? 'Lobby' : v.status === 'finished' ? 'Einde'
+    : v.me.caught ? 'Gepakt' : v.me.role === 'jager' ? 'Jager' : v.me.role === 'boef' ? 'Boef' : 'Spel';
   renderPanel();
+  // Het onderpaneel verandert van hoogte per fase: kaart opnieuw passend maken.
+  if (!prev || prev.status !== v.status) { Game.map.invalidateSize(); Game.fitted = false; }
+  drawMap();
   updateBanners();
   if ($('#logbox')) fillLog();
 }
 
 function roleBadge(p) {
-  if (p.caught) return '<span class="badge caught">gepakt</span>';
-  if (!p.role) return '<span class="badge none">nog geen rol</span>';
-  return `<span class="badge ${p.role}">${p.role}</span>`;
+  if (p.caught) return '<em class="role caughtpill">Gepakt</em>';
+  if (!p.role) return '<em class="role nopill">Geen rol</em>';
+  return p.role === 'jager' ? '<em class="role hunter">Jager</em>' : '<em class="role fugitive">Boef</em>';
+}
+function roleIcon(p) {
+  if (p.host) return `<span class="avatar blue">${I.shield}</span>`;
+  if (p.role === 'jager') return `<span class="avatar orange">${I.shield}</span>`;
+  if (p.role === 'boef') return `<span class="avatar green">${I.mask}</span>`;
+  return `<span class="avatar grey">${I.user}</span>`;
 }
 
 // ------------------------------------------------------------------ kaart tekenen
@@ -511,7 +613,8 @@ function drawMap() {
   const a = v.settings.area;
   Game.areaLayer.clearLayers();
   if (a) {
-    const c = L.circle([a.center.lat, a.center.lng], { radius: a.radius, color: '#16a34a', weight: 3, fillOpacity: 0.06, interactive: false }).addTo(Game.areaLayer);
+    const ac = v.me.role === 'boef' ? '#00ff66' : '#ff5500';
+    const c = L.circle([a.center.lat, a.center.lng], { radius: a.radius, color: ac, weight: 2, dashArray: '8 7', fillColor: ac, fillOpacity: 0.08, interactive: false, className: v.me.role === 'boef' ? 'glow-green' : 'glow-orange' }).addTo(Game.areaLayer);
     if (!Game.fitted) { Game.map.fitBounds(c.getBounds(), { padding: [10, 10] }); Game.fitted = true; }
   }
   Game.layers.clearLayers();
@@ -519,23 +622,24 @@ function drawMap() {
   for (const p of v.players) {
     if (!p.pings || !p.pings.length) continue;
     const isOnline = p.onlineUntil != null;
-    const color = p.id === v.me.id ? '#2563eb' : '#7c3aed';
+    const mine = p.id === v.me.id;
+    const color = mine ? '#0066ff' : '#00ff66';
     const pts = p.pings.map((x) => [x.lat, x.lng]);
     if (pts.length > 1) L.polyline(pts, { color, weight: 2, dashArray: '4 6', opacity: 0.6, interactive: false }).addTo(Game.layers);
     p.pings.forEach((pg, i) => {
       const last = i === p.pings.length - 1;
-      const m = L.circleMarker([pg.lat, pg.lng], {
-        radius: last ? 10 : 6, color: 'white', weight: 2, fillColor: isOnline && last ? '#dc2626' : color, fillOpacity: last ? 1 : 0.5,
-      }).addTo(Game.layers);
+      const m = last
+        ? L.marker([pg.lat, pg.lng], { icon: L.divIcon({ className: `ping-icon ${mine ? 'mine' : ''} ${isOnline ? 'online' : ''}`, html: I.mask, iconSize: [36, 36], iconAnchor: [18, 18] }) }).addTo(Game.layers)
+        : L.circleMarker([pg.lat, pg.lng], { radius: 4, color, weight: 1, fillColor: color, fillOpacity: 0.4 }).addTo(Game.layers);
       if (pg.acc && last && pg.acc > 15) L.circle([pg.lat, pg.lng], { radius: pg.acc, color, weight: 1, fillOpacity: 0.05, interactive: false }).addTo(Game.layers);
       const ago = fmtAgo(now - Game.localTime(pg.t));
-      m.bindTooltip(`<div class="lbl ${last ? '' : 'oud'} ${isOnline && last ? 'online' : ''}">${esc(p.name)}${p.caught ? ' (gepakt)' : ''} · <span data-t="${pg.t}">${ago}</span></div>`,
-        { permanent: last, direction: 'top', offset: [0, -8], className: 'lbltip' });
+      m.bindTooltip(`<div class="lbl ${last ? '' : 'oud'} ${isOnline && last ? 'online' : ''} ${mine ? 'mine' : ''}">${esc(p.name)}${p.caught ? ' (gepakt)' : ''} · <span data-t="${pg.t}">${ago}</span></div>`,
+        { permanent: last, direction: 'top', offset: [0, last ? -12 : -6], className: 'lbltip' });
     });
   }
   if (v.spot && !v.spot.done && v.me.role === 'boef' && !v.me.caught) {
-    L.marker([v.spot.lat, v.spot.lng], { icon: L.divIcon({ className: 'spot-icon', html: '⭐', iconSize: [30, 30], iconAnchor: [15, 15] }) })
-      .bindTooltip('<div class="lbl">Ga naar de plek!</div>', { permanent: true, direction: 'top', offset: [0, -14], className: 'lbltip' })
+    L.marker([v.spot.lat, v.spot.lng], { icon: L.divIcon({ className: 'spot-icon', html: I.star, iconSize: [34, 34], iconAnchor: [17, 17] }) })
+      .bindTooltip('<div class="lbl star">Geheime plek</div>', { permanent: true, direction: 'top', offset: [0, -18], className: 'lbltip' })
       .addTo(Game.layers);
   }
 }
@@ -549,59 +653,67 @@ function updateBanners() {
   const pos = Geo.pos;
   const a = v.settings.area;
   const playing = v.status === 'running';
-  if (Geo.error) b.push(['rood', Geo.error.code === 1 ? '📍 Locatie staat uit! Zet locatie aan voor deze website.' : '📍 Je locatie kan nu niet worden bepaald.']);
-  if (v.status === 'paused') b.push(['grijs', '⏸️ PAUZE: alle klokken staan stil']);
+  let outside = false;
+  if (Geo.error) b.push(['danger', Geo.error.code === 1 ? `${I.warn} Locatie staat uit! Zet locatie aan voor deze website` : `${I.pin} Locatie niet gevonden`]);
+  if (v.status === 'paused') b.push(['pause-banner', `${I.pause} Pauze: alle klokken staan stil`]);
   if (playing && pos && a) {
-    const outside = distance(pos, a.center) > a.radius;
-    if (outside) b.push(['rood', `⚠️ Je bent BUITEN het zoekgebied! Ga terug (${fmtDist(distance(pos, a.center) - a.radius)}).`]);
+    outside = distance(pos, a.center) > a.radius;
+    if (outside) b.push(['danger', `${I.warn} Buiten zoekgebied! ${I.warn}<br><small>Ga ${fmtDist(distance(pos, a.center) - a.radius)} terug</small>`]);
     if (outside && !Game.wasOutside) buzz([500, 200, 500, 200, 500]);
     Game.wasOutside = outside;
   }
+  $('#game').classList.toggle('outside', outside);
   if (playing && v.me.role === 'boef' && !v.me.caught) {
-    if (v.me.offlineUntil) b.push(['blauw', `📴 Je bent offline: niemand ziet je nog ${fmtDuration(v.me.offlineUntil - Game.gameNow())}`]);
-    if (v.me.onlineUntil) b.push(['oranje', `📡 Je deelt LIVE je locatie nog ${fmtDuration(v.me.onlineUntil - Game.gameNow())}`]);
+    if (v.me.offlineUntil) b.push(['blue-banner', `${I.pause} Offline: niemand ziet je nog ${fmtDuration(v.me.offlineUntil - Game.gameNow())}`]);
+    if (v.me.onlineUntil) b.push(['live-banner', `${I.live} Live: je locatie wordt gedeeld nog ${fmtDuration(v.me.onlineUntil - Game.gameNow())}`]);
   }
-  if (playing && v.me.caught) b.push(['rood', v.me.releaseAt != null ? `🚔 Gepakt! Terug in het spel over ${fmtDuration(v.me.releaseAt - Game.gameNow())}` : '🚔 Je bent gepakt.']);
-  if (playing && !Wake.lock) b.push(['grijs', '💡 Houd je scherm aan, anders wordt je locatie niet gedeeld.']);
-  el.innerHTML = b.map(([c, t]) => `<div class="banner ${c}">${esc(t)}</div>`).join('');
+  if (playing && v.me.caught) b.push(['danger', v.me.releaseAt != null ? `${I.target} Gepakt! Terug over ${fmtDuration(v.me.releaseAt - Game.gameNow())}` : `${I.target} Je bent gepakt`]);
+  if (playing && !Wake.lock) b.push(['hint', 'Houd je scherm aan, anders wordt je locatie niet gedeeld']);
+  // Alle teksten hierboven zijn vaste teksten of getallen; geen invoer van spelers.
+  el.innerHTML = b.map(([c, t]) => `<div class="banner ${c}">${t}</div>`).join('');
 }
 
 // ------------------------------------------------------------------ onderpaneel
 function renderPanel() {
   const v = Game.view;
   const el = $('#panel');
+  if (v.status !== 'running' && v.status !== 'paused') $('#hud').innerHTML = '';
   if (v.status === 'lobby') return renderLobby(el, v);
   if (v.status === 'finished') return renderFinished(el, v);
   renderPlaying(el, v);
 }
 
 function playerRow(v, p, extra = '') {
-  return `<li><span class="name">${esc(p.name)}${p.id === v.me.id ? ' (jij)' : ''}</span>
-    ${p.host ? '<span class="badge host">leider</span>' : ''}${roleBadge(p)}${extra}</li>`;
+  return `<div class="player">${roleIcon(p)}<b>${esc(p.name)}${p.id === v.me.id ? ' <span class="me">(jij)</span>' : ''}</b>
+    ${p.host ? '<em class="role leader">Leider</em>' : ''}${roleBadge(p)}${extra}</div>`;
 }
 
 function renderLobby(el, v) {
-  el.className = 'panel groot';
+  el.className = 'game-panel groot';
   const host = v.me.host;
   const s = v.settings;
   const link = `${location.origin}/?code=${v.code}`;
+  const j = Math.ceil(v.players.length / 2), bo = Math.floor(v.players.length / 2);
   el.innerHTML = `
-    <p class="center muted" style="margin:0">Spelcode</p>
-    <div class="bigcode">${esc(v.code)}</div>
-    <p class="center muted">Laat anderen meedoen met deze code. Ze moeten binnen 50 m van ${host ? 'jou' : 'de spelleider'} staan.</p>
-    ${navigator.share ? `<button class="btn grijs klein" id="share" style="display:block;margin:0 auto .5rem">Link delen</button>` : ''}
-    <h3>Spelers (${v.players.length})</h3>
-    <ul class="players">${v.players.map((p) => playerRow(v, p, host && s.roleMode === 'manual'
-      ? ` <button class="btn klein ${p.role === 'jager' ? 'oranje' : 'grijs'}" data-role="jager" data-id="${p.id}">J</button>
-          <button class="btn klein ${p.role === 'boef' ? '' : 'grijs'}" data-role="boef" data-id="${p.id}" style="${p.role === 'boef' ? 'background:var(--paars)' : ''}">B</button>`
-      : '') + (host && p.id !== v.me.id ? '' : '')).join('')}</ul>
-    <p class="muted">${esc(summary(s))}</p>
-    ${host ? `
-      ${s.roleMode === 'random' ? `<button class="btn oranje" id="shuffle" style="margin-bottom:.6rem">🎲 Rollen verdelen (${s.hunterCount} jager${s.hunterCount > 1 ? 's' : ''})</button>` : ''}
-      <div class="btns">
-        <button class="btn grijs" id="settings">Instellingen</button>
-        <button class="btn" id="start">Start!</button>
-      </div>` : '<p class="center"><b>Wachten tot de spelleider start…</b></p>'}`;
+    <div class="content lobby-content">
+      <p class="eyebrow center">Deel deze spelcode</p>
+      <div class="game-code">${esc(v.code)}</div>
+      <p class="muted center">Deel deze code met je vrienden! Ze moeten binnen 50 m van ${host ? 'jou' : 'de spelleider'} staan.</p>
+      ${navigator.share ? `<button class="secondary small-btn" id="share" style="margin:0 auto">LINK DELEN</button>` : ''}
+      <div class="section-head"><b>Spelers <span>(${v.players.length})</span></b><span class="live-dot">● Verbonden</span></div>
+      <div>${v.players.map((p) => playerRow(v, p, host && s.roleMode === 'manual'
+        ? ` <button class="${p.role === 'jager' ? 'primary' : 'secondary'} pickbtn" data-role="jager" data-id="${p.id}">J</button>
+            <button class="${p.role === 'boef' ? 'yes' : 'secondary'} pickbtn" data-role="boef" data-id="${p.id}">B</button>`
+        : '')).join('')}</div>
+      <p class="summary">${esc(summary(s))}</p>
+      ${host ? `
+        ${s.roleMode === 'random' ? `<button class="secondary" id="shuffle">ROLLEN VERDELEN (${j} ${j === 1 ? 'JAGER' : 'JAGERS'}, ${bo} ${bo === 1 ? 'BOEF' : 'BOEVEN'})</button>` : ''}
+        <div class="btnrow">
+          <button class="secondary" id="settings">INSTELLINGEN</button>
+          <button class="primary" id="start">START ${I.chev}</button>
+        </div>` : '<p class="waiting">Wachten tot de spelleider start</p>'}
+    </div>
+    ${STRIPE(true)}`;
   if ($('#share')) $('#share').onclick = () => navigator.share({ title: 'Jachtseizoen', text: `Doe mee met Jachtseizoen! Code: ${v.code}`, url: link }).catch(() => {});
   if (!host) return;
   el.querySelectorAll('[data-role]').forEach((b) => (b.onclick = () =>
@@ -610,7 +722,7 @@ function renderLobby(el, v) {
   $('#settings').onclick = () => editSettings(v);
   $('#start').onclick = async () => {
     const ok = await modal('<h2>Spel starten?</h2><p>Iedereen ziet nu de eigen rol. Boeven: rennen!</p>',
-      [{ label: 'Start', value: true }, { label: 'Nog niet', cls: 'grijs', value: false }]);
+      [{ label: 'Start', value: true }, { label: 'Nog niet', cls: 'secondary', value: false }], { icon: I.target, close: true });
     if (ok) api('POST', `/${v.code}/start`).catch((e) => toast(e.message, 4000));
   };
 }
@@ -619,15 +731,15 @@ function summary(s) {
   const mode = s.mode === 'time'
     ? `Vaste tijd: ${s.durationMin} min, gepakt = ${s.returnMin} min wachten`
     : `Tot ${s.catchTarget ? s.catchTarget : 'alle'} boef/boeven gepakt`;
-  const spot = s.spot.enabled ? `Plek elke ${s.spot.everyMin} min (${s.spot.durationMin} min offline/online)` : 'Geen offline/online-plek';
+  const spot = s.spot.enabled ? `Plek elke ${s.spot.everyMin} min (${s.spot.offlineMin} min offline, ${s.spot.onlineMin} min online)` : 'Geen offline/online-plek';
   return `${mode} · Locatie elke ${s.intervalMin} min · Gebied ${s.area ? s.area.radius + ' m' : 'niet ingesteld'} · ${spot}${s.boevenZienElkaar ? ' · Boeven zien elkaar' : ''}`;
 }
 
 function editSettings(v) {
   const m = $('#modal');
-  m.innerHTML = `<div class="box" style="max-width:640px">${settingsForm(v.settings)}
+  m.innerHTML = `<div class="dialog left" style="max-width:560px"><h2>Instellingen</h2><div class="form-content content" style="padding:0">${settingsForm(v.settings)}</div>
     <div id="serr"></div>
-    <div class="btns"><button class="btn grijs" id="scancel">Annuleren</button><button class="btn" id="ssave">Opslaan</button></div></div>`;
+    <div class="dialog-actions"><button class="secondary" id="scancel">Annuleren</button><button class="primary" id="ssave">Opslaan</button></div></div>`;
   m.classList.remove('hidden');
   const read = bindSettings(v.settings);
   $('#scancel').onclick = closeModal;
@@ -638,63 +750,95 @@ function editSettings(v) {
 }
 
 function renderPlaying(el, v) {
-  el.className = 'panel';
+  el.className = 'game-panel';
   const s = v.settings;
   const boeven = v.players.filter((p) => p.role === 'boef');
   const caught = boeven.filter((p) => p.caught).length;
+  const boef = v.me.role === 'boef';
+  const main = boef ? 'green-tile' : 'orange-tile';
+  const third = boef ? 'orange-tile' : 'green-tile';
   const stats = [];
-  if (s.mode === 'time') stats.push(['<span id="st-left"></span>', 'Tijd over']);
-  else stats.push([`${caught} / ${s.catchTarget ? Math.min(s.catchTarget, boeven.length) : boeven.length}`, 'Gepakt']);
-  if (v.me.role === 'boef' && !v.me.caught) stats.push(['<span id="st-ping"></span>', 'Locatie gedeeld over']);
-  else stats.push([`${boeven.length - caught}`, 'Boeven vrij']);
-  if (v.me.role === 'boef' && v.spot && !v.spot.done && !v.me.caught) stats.push(['<span id="st-spot"></span>', 'Naar de ⭐']);
-  else if (s.spot.enabled && v.spotNextAt != null) stats.push(['<span id="st-spotnext"></span>', 'Nieuwe plek']);
+  if (s.mode === 'time') stats.push([main, I.clock, '<span id="st-left"></span>', 'Tijd over']);
+  else stats.push([main, I.target, `${caught}/${s.catchTarget ? Math.min(s.catchTarget, boeven.length) : boeven.length}`, 'Gepakt']);
+  if (boef && !v.me.caught) stats.push(['blue-tile', I.hourglass, '<span id="st-ping"></span>', 'Locatie gedeeld']);
+  else stats.push(['blue-tile', I.mask, `${boeven.length - caught}`, 'Boeven vrij']);
+  if (boef && v.spot && !v.spot.done && !v.me.caught) stats.push([third, I.star, '<span id="st-spot"></span>', 'Naar plek']);
+  else if (s.spot.enabled && v.spotNextAt != null) stats.push([third, boef ? I.star : I.pin, '<span id="st-spotnext"></span>', 'Nieuwe plek']);
+  else if (s.area) stats.push([third, I.pin, `${s.area.radius} m`, 'Zonestraal']);
+  $('#hud').innerHTML = stats.map(([c, ic, val, l]) => `<div class="hud-tile ${c}">${ic}<b>${val}</b><small>${l}</small></div>`).join('');
 
-  let list = '';
+  let body = '';
   if (v.me.role === 'jager') {
-    list = `<h3>Boeven</h3><ul class="players">${boeven.map((p) => {
-      const last = p.pings && p.pings[p.pings.length - 1];
-      const status = p.caught ? '' : p.offlineUntil ? ' · 📴 offline' : p.onlineUntil ? ' · 📡 live' : '';
-      return `<li><span class="name">${esc(p.name)}<br><span class="small">${last ? `gezien <span data-t="${last.t}"></span>` : 'nog niet gezien'}${status}</span></span>
-        ${p.caught ? '<span class="badge caught">gepakt</span>' : p.pendingCatch ? '<span class="badge none">wacht op boef…</span>'
-          : `<button class="btn klein rood" data-catch="${p.id}" ${v.status !== 'running' ? 'disabled' : ''}>Gepakt!</button>`}</li>`;
-    }).join('')}</ul>`;
+    body = `<div class="panel-head">Laatste posities boeven <span>${boeven.length - caught} vrij</span></div>
+      ${boeven.map((p) => {
+        const last = p.pings && p.pings[p.pings.length - 1];
+        const status = p.caught ? '' : p.offlineUntil ? ' · offline' : p.onlineUntil ? ' · <b class="live">LIVE</b>' : '';
+        return `<div class="loc-row"><i>${I.mask}</i><b>${esc(p.name)}</b><span class="ago">${last ? `<span data-t="${last.t}"></span>` : 'nog niet gezien'}${status}</span>
+          ${p.caught ? '<em class="role caughtpill">Gepakt</em>' : p.pendingCatch ? '<em class="role nopill">Wacht…</em>'
+            : `<button class="primary pickbtn" data-catch="${p.id}" ${v.status !== 'running' ? 'disabled' : ''}>GEPAKT!</button>`}</div>`;
+      }).join('')}`;
   } else {
-    list = `<details><summary class="muted">Spelers (${v.players.length})</summary><ul class="players">${v.players.map((p) => playerRow(v, p)).join('')}</ul></details>`;
+    body = `${boef ? `<div class="mode-switch">
+        <span class="offline ${v.me.offlineUntil ? 'on' : ''}">${I.pause} OFFLINE</span>
+        <span class="live ${v.me.onlineUntil ? 'on' : ''}">${I.live} LIVE</span>
+        <span class="pause ${v.status === 'paused' ? 'on' : ''}">${I.pause} PAUZE</span>
+      </div>` : ''}
+      <details><summary>Spelers (${v.players.length})</summary>${v.players.map((p) => playerRow(v, p)).join('')}</details>`;
   }
-  const hostBtns = v.me.host ? `<div class="btns" style="margin-top:.6rem">
-      ${v.status === 'paused' ? '<button class="btn" id="resume">▶️ Verder</button>' : '<button class="btn grijs" id="pause">⏸️ Pauze</button>'}
-      <button class="btn rood" id="stop">Stoppen</button></div>` : '';
+  const hostBtns = v.me.host ? `<div class="btnrow">
+      ${v.status === 'paused' ? '<button class="yes small-btn" id="resume">▶ VERDER</button>' : `<button class="secondary small-btn" id="pause">${I.pause} PAUZE</button>`}
+      <button class="danger-btn primary small-btn" id="stop">■ STOPPEN</button></div>` : '';
 
-  el.innerHTML = `<div class="stats">${stats.map(([val, l]) => `<div class="stat"><div class="v">${val}</div><div class="l">${l}</div></div>`).join('')}</div>
-    ${list}${hostBtns}`;
+  el.innerHTML = `${body}
+    <div class="panel-btns">${hostBtns}
+      <button class="secondary small-btn" id="plog" style="width:100%">${I.log}　LOGBOEK</button>
+      <button class="menu-btn" id="pmenu">${I.menu}　MENU</button>
+    </div>
+    ${STRIPE(boef)}`;
 
+  $('#plog').onclick = showLog;
+  $('#pmenu').onclick = showMenu;
   el.querySelectorAll('[data-catch]').forEach((b) => (b.onclick = async () => {
     const p = v.players.find((x) => x.id === b.dataset.catch);
     const ok = await modal(`<h2>${esc(p.name)} gepakt?</h2><p>${esc(p.name)} moet het daarna op de eigen telefoon bevestigen.</p>`,
-      [{ label: 'Ja, gepakt!', cls: 'rood', value: true }, { label: 'Nee', cls: 'grijs', value: false }]);
+      [{ label: 'Ja, gepakt!', value: true }, { label: 'Nee', cls: 'secondary', value: false }], { icon: I.target, close: true });
     if (ok) api('POST', `/${v.code}/catch`, { playerId: p.id }).then(() => toast(`Wachten tot ${p.name} bevestigt…`)).catch((e) => toast(e.message));
   }));
   if ($('#pause')) $('#pause').onclick = () => api('POST', `/${v.code}/pause`).catch((e) => toast(e.message));
   if ($('#resume')) $('#resume').onclick = () => api('POST', `/${v.code}/resume`).catch((e) => toast(e.message));
   if ($('#stop')) $('#stop').onclick = async () => {
     const ok = await modal('<h2>Spel stoppen?</h2><p>Het spel is dan voor iedereen afgelopen.</p>',
-      [{ label: 'Stoppen', cls: 'rood', value: true }, { label: 'Doorspelen', cls: 'grijs', value: false }]);
+      [{ label: 'Stoppen', cls: 'primary danger-btn', value: true }, { label: 'Doorspelen', cls: 'secondary', value: false }], { icon: I.warn, close: true });
     if (ok) api('POST', `/${v.code}/stop`).catch((e) => toast(e.message));
   };
   tickUI();
 }
 
 function renderFinished(el, v) {
-  el.className = 'panel groot';
+  el.className = 'game-panel groot';
   const rows = v.players.slice().sort((a, b) => (b.catches - a.catches) || (a.timesCaught - b.timesCaught));
+  const gepakt = v.players.filter((p) => p.role === 'jager').reduce((n, p) => n + (p.catches || 0), 0);
+  const keer = v.players.filter((p) => p.role === 'boef').reduce((n, p) => n + (p.timesCaught || 0), 0);
+  const detail = (p) => p.role === 'jager' ? `${p.catches} ${p.catches === 1 ? 'boef' : 'boeven'} gepakt`
+    : p.role === 'boef' ? (p.timesCaught ? `${p.timesCaught} keer gepakt` : 'Niet gepakt') : (p.host ? 'Leider' : '');
   el.innerHTML = `
-    <h2>🏆 Afgelopen!</h2>
-    <p><b>${esc(v.endReason ? v.endReason.charAt(0).toUpperCase() + v.endReason.slice(1) : '')}</b></p>
-    <ul class="players">${rows.map((p) => `<li><span class="name">${esc(p.name)}</span>${roleBadge({ ...p, caught: false })}
-      <span class="small">${p.role === 'jager' ? `${p.catches} gepakt` : p.timesCaught ? `${p.timesCaught}× gepakt` : 'nooit gepakt!'}</span></li>`).join('')}</ul>
-    <p class="muted">Dit spel en alle locaties worden om ${fmtTime(Game.localTime(v.deleteAt))} automatisch gewist.</p>
-    <div class="btns"><button class="btn grijs" id="showlog">Logboek</button><button class="btn" id="home">Klaar</button></div>`;
+    <div class="content end-screen">
+      ${TROPHY}
+      <p class="eyebrow center">Missie voltooid</p>
+      <h1>EINDE!</h1>
+      <h3>${esc(v.endReason || '')}</h3>
+      <div class="score-grid">
+        <div class="score hunter-score"><small>JAGERS</small><b>${gepakt} gepakt</b></div>
+        <div class="score fugitive-score"><small>BOEVEN</small><b>${keer} keer gepakt</b></div>
+      </div>
+      <div class="score-list">${rows.map((p) => `<div><b>${esc(p.name)}</b><span>${detail(p)}</span></div>`).join('')}</div>
+      <div class="notice"><span class="notice-icon orange">${I.clock}</span><p>Alle spelgegevens worden na <b>3 uur</b> automatisch gewist (om ${fmtTime(Game.localTime(v.deleteAt))}).</p></div>
+      <div class="panel-btns">
+        <button class="secondary" id="showlog">${I.log}　LOGBOEK</button>
+        <button class="primary" id="home">KLAAR ${I.chev}</button>
+      </div>
+    </div>
+    ${STRIPE()}`;
   $('#showlog').onclick = showLog;
   $('#home').onclick = () => { Session.clear(); go('home'); };
 }
@@ -721,24 +865,27 @@ function fillLog() {
 }
 function showLog() {
   const m = $('#modal');
-  m.innerHTML = '<div class="box"><h2>Logboek</h2><ul class="log" id="logbox"></ul><button class="btn grijs" id="lclose" style="margin-top:1rem">Sluiten</button></div>';
+  m.innerHTML = `<div class="dialog left"><button class="close" id="lx" aria-label="Sluiten">${I.close}</button><h2>${I.log} Logboek</h2><ul class="log" id="logbox"></ul>
+    <div class="dialog-actions stack"><button class="secondary" id="lclose">SLUITEN</button></div></div>`;
   m.classList.remove('hidden');
   fillLog();
   $('#lclose').onclick = closeModal;
+  $('#lx').onclick = closeModal;
 }
 async function showMenu() {
   const v = Game.view;
-  const choice = await modal(`<h2>Menu</h2><p class="muted">${v ? esc(summary(v.settings)) : ''}</p>`, [
-    { label: 'Kaart: naar gebied', cls: 'grijs', value: 'fit' },
-    { label: 'Kaart: naar mij', cls: 'grijs', value: 'me' },
-    { label: 'Spel verlaten', cls: 'rood', value: 'leave' },
-    { label: 'Sluiten', value: null },
-  ]);
+  const choice = await modal(`<h2>Menu</h2><p class="summary" style="text-align:left">${v ? esc(summary(v.settings)) : ''}</p>`, [
+    { label: 'Logboek', cls: 'secondary', value: 'log' },
+    { label: 'Kaart: naar gebied', cls: 'secondary', value: 'fit' },
+    { label: 'Kaart: naar mij', cls: 'secondary', value: 'me' },
+    { label: 'Spel verlaten', cls: 'primary danger-btn', value: 'leave' },
+  ], { close: true });
+  if (choice === 'log') showLog();
   if (choice === 'fit' && v && v.settings.area) Game.map.fitBounds(L.latLng(v.settings.area.center.lat, v.settings.area.center.lng).toBounds(v.settings.area.radius * 2));
   if (choice === 'me' && Geo.pos) Game.map.setView([Geo.pos.lat, Geo.pos.lng], 17);
   if (choice === 'leave') {
     const sure = await modal('<h2>Weet je het zeker?</h2><p>Je kunt daarna niet meer terug in dit spel.</p>',
-      [{ label: 'Verlaten', cls: 'rood', value: true }, { label: 'Blijven', cls: 'grijs', value: false }]);
+      [{ label: 'Verlaten', cls: 'primary danger-btn', value: true }, { label: 'Blijven', cls: 'secondary', value: false }], { icon: I.warn });
     if (sure) {
       try { await api('POST', `/${v.code}/leave`); } catch {}
       Session.clear(); go('home');
@@ -748,6 +895,7 @@ async function showMenu() {
 
 // ------------------------------------------------------------------ start
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-if (new URLSearchParams(location.search).get('code')) go('join');
+if (location.pathname === '/stats') go('stats');
+else if (new URLSearchParams(location.search).get('code')) go('join');
 else if (Session.get()) go('game');
 else go('home');

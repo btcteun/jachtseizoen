@@ -1,6 +1,6 @@
 # Jachtseizoen
 
-Een web-app (PWA) voor het buitenspel Jachtseizoen: boeven vluchten en delen automatisch hun locatie, jagers proberen ze binnen een zoekgebied te pakken. Geen accounts, geen app store, geen externe diensten behalve de kaarttegels van OpenStreetMap.
+Een web-app (PWA) voor het buitenspel Jachtseizoen: boeven vluchten en delen automatisch hun locatie, jagers proberen ze binnen een zoekgebied te pakken. Geen accounts, geen app store, geen externe diensten behalve de kaarttegels van OpenStreetMap en (voor de statistieken) de PDOK Locatieserver.
 
 De requirements staan in het document "Jachtseizoen-app: requirements v1".
 
@@ -8,15 +8,39 @@ De requirements staan in het document "Jachtseizoen-app: requirements v1".
 
 - **Spel maken en meedoen** met een spelcode van 5 tekens, zoals bij Kahoot. Alleen een bijnaam, geen account.
 - **Alleen in de buurt meedoen:** je kunt alleen meedoen als je binnen 50 m van de spelleider staat.
-- **Zoekgebied:** middelpunt op de kaart en een straal van 100 m tot 1 km, in stappen van 50 m. Buiten het gebied krijgt de speler een waarschuwing (scherm en trillen) en komt het in het logboek.
-- **Rollen:** de spelleider kiest willekeurig verdelen (met een aantal jagers) of zelf indelen. De spelleider speelt zelf mee.
+- **Zoekgebied:** middelpunt op de kaart en een straal van 50 m tot 1 km, in stappen van 25 m. Buiten het gebied krijgt de speler een waarschuwing (scherm en trillen) en komt het in het logboek.
+- **Rollen:** de spelleider kiest willekeurig verdelen (evenveel jagers als boeven, bij oneven één jager meer) of zelf indelen. De spelleider speelt zelf mee.
 - **Locaties delen:** boeven delen automatisch elke X minuten hun locatie. Jagers zien per boef de laatste 3 locaties. Boeven zien de jagers niet. De spelleider stelt in of boeven elkaar zien.
 - **Gepakt:** de jager meldt, de boef bevestigt op de eigen telefoon.
 - **Twee spelvormen:** vaste tijd (gepakte boeven komen na X minuten terug) of tot een ingesteld aantal boeven gepakt is.
 - **Pauze:** de spelleider pauzeert de jacht. Alle klokken staan dan stil en niemand deelt locatie.
-- **Offline/online-plek:** de app kiest steeds een willekeurige plek in het gebied, alleen zichtbaar voor boeven. De eerste boef die er is (binnen 15 m) gaat X minuten offline, de laatste deelt X minuten live (elke 10 s) de locatie.
+- **Offline/online-plek:** de app kiest steeds een willekeurige plek in het gebied, alleen zichtbaar voor boeven. De eerste boef die er is (binnen 15 m) gaat X minuten offline, de laatste deelt Y minuten live (elke 10 s) de locatie. X en Y stel je apart in.
 - **Logboek** van alles wat er gebeurt.
+- **Statistieken** op `/stats` (knop "Statistieken" op het startscherm): aantal spellen, afgerond, gemiddeld aantal spelers en speelduur, spellen per maand en een top van gemeenten. Zie hieronder.
 - **Privacy:** spellen met alle locaties worden 3 uur na afloop automatisch gewist, en een spel dat nooit is afgesloten na 24 uur zonder activiteit. De live positie van een speler blijft op de server; andere spelers zien alleen wat de spelregels delen.
+
+## Screenshots
+
+Alle schermen (390 × 844) staan in [`docs/screenshots/`](docs/screenshots/).
+
+| Start | Lobby | Spel (jager) | Spel (boef, buiten gebied) |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/01-start.png" width="200" alt="Startscherm"> | <img src="docs/screenshots/04-lobby.png" width="200" alt="Lobby"> | <img src="docs/screenshots/05-spel-jager.png" width="200" alt="Spel als jager"> | <img src="docs/screenshots/07-boef-buiten-zoekgebied.png" width="200" alt="Boef buiten het zoekgebied"> |
+
+| Gepakt? | Einde | Statistieken |
+| --- | --- | --- |
+| <img src="docs/screenshots/08-popup-gepakt.png" width="200" alt="Pop-up gepakt"> | <img src="docs/screenshots/11-einde.png" width="200" alt="Eindscherm"> | <img src="docs/screenshots/12-statistieken.png" width="200" alt="Statistieken"> |
+
+Het lettertype is [Montserrat](https://github.com/JulietaUla/Montserrat) (SIL Open Font License, zie `public/fonts/OFL.txt`) en wordt lokaal meegeleverd.
+
+## Statistieken en privacy
+
+De server houdt alleen tellers bij, in `stats.json` naast `games.json` (in Docker: `/data/stats.json`). Dit bestand wordt niet met de spellen gewist. Er staan geen namen, tokens of coördinaten in.
+
+- Tellers: spellen aangemaakt, gestart en afgerond, totaal aantal spelers in gestarte spellen, totale speeltijd in minuten, verdeling per spelvorm en het aantal gestarte spellen per maand.
+- **Gemeente:** bij de start van een spel zoekt de server één keer de gemeente op van het middelpunt van het zoekgebied, via de gratis [PDOK Locatieserver](https://www.pdok.nl/) van de Nederlandse overheid (geen account nodig). Het middelpunt gaat daarbij afgerond op 2 decimalen (ongeveer 1 km) mee. Alleen de gemeentenaam en een teller worden bewaard. Mislukt de opzoeking of ligt het gebied in het buitenland, dan telt het spel onder "Onbekend / buitenland". De start van het spel wacht niet op deze opzoeking.
+- Met `STATS_REGION=off` doet de server geen PDOK-aanroep en komt alles onder "Onbekend".
+- De tellers zijn op te vragen via `GET /api/stats` (JSON).
 
 ## Belangrijk om te weten
 
@@ -63,6 +87,8 @@ Spelgegevens staan in het volume `jachtseizoen-data` (`/data/games.json`), zodat
 | `DELETE_AFTER_FINISH_HOURS` | 3 | Na zoveel uur na afloop wordt een spel gewist |
 | `DELETE_IDLE_HOURS` | 24 | Spel zonder activiteit wordt na zoveel uur gewist |
 | `JOIN_CHECK` | aan | Zet op `off` om de 50 m-controle uit te zetten (alleen voor testen) |
+| `STATS_REGION` | aan | Zet op `off` om geen gemeente op te zoeken via PDOK |
+| `STATS_FILE` | `stats.json` naast `games.json` | Bestand voor de statistieken |
 
 ## Lokaal ontwikkelen
 
@@ -80,6 +106,7 @@ Thuis testen met één telefoon en een laptop: start met `JOIN_CHECK=off npm sta
 ```
 server.js          API, spelregels en spelklok (Node.js, geen afhankelijkheden)
 lib/geo.js         afstand en willekeurig punt in een cirkel
+lib/stats.js       statistieken (alleen tellers) en de gemeente-opzoeking via PDOK
 public/            de app: index.html, app.js, style.css, service worker, manifest, iconen
 public/vendor/     Leaflet 1.9.4 (kaart), lokaal meegeleverd
 test/              speltests (node --test)

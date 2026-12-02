@@ -6,7 +6,11 @@ const os = require('os');
 const path = require('path');
 
 process.env.DATA_FILE = path.join(os.tmpdir(), `js-test-${process.pid}.json`);
-const { server, games, tick } = require('../server');
+process.env.STATS_FILE = path.join(os.tmpdir(), `js-test-stats-${process.pid}.json`);
+const { server, games, tick, stats } = require('../server');
+// Geen netwerk in tests: de gemeente-opzoeking wordt vervangen.
+const lookups = [];
+stats.setLookup(async (lat, lon) => { lookups.push([lat, lon]); return 'Testgemeente'; });
 const MIN = 60000;
 
 let base;
@@ -30,7 +34,7 @@ async function setup(settings = {}) {
     name: 'Leider',
     location: HOME,
     settings: { area: { center: HOME, radius: 500 }, intervalMin: 5, mode: 'time', durationMin: 60, returnMin: 5,
-      roleMode: 'manual', spot: { enabled: true, everyMin: 15, durationMin: 5 }, ...settings },
+      roleMode: 'manual', spot: { enabled: true, everyMin: 15, offlineMin: 5, onlineMin: 5 }, ...settings },
   });
   assert.equal(host.status, 200, JSON.stringify(host.body));
   const code = host.body.code;
@@ -53,22 +57,33 @@ test('aanmelden alleen binnen 50 m van de spelleider', async () => {
   assert.equal(bad.status, 404);
 });
 
-test('zoekgebied: straal 100 m tot 1 km in stappen van 50 m', async () => {
+test('zoekgebied: straal 50 m tot 1 km in stappen van 25 m', async () => {
   const { code, host } = await setup();
   const t = host.token;
-  assert.equal((await call('PUT', `/${code}/settings`, { area: { center: HOME, radius: 50 } }, t)).status, 400);
+  assert.equal((await call('PUT', `/${code}/settings`, { area: { center: HOME, radius: 25 } }, t)).status, 400);
+  assert.equal((await call('PUT', `/${code}/settings`, { area: { center: HOME, radius: 50 } }, t)).status, 200);
+  assert.equal(games.get(code).settings.area.radius, 50);
   assert.equal((await call('PUT', `/${code}/settings`, { area: { center: HOME, radius: 1500 } }, t)).status, 400);
-  assert.equal((await call('PUT', `/${code}/settings`, { area: { center: HOME, radius: 730 } }, t)).status, 200);
+  assert.equal((await call('PUT', `/${code}/settings`, { area: { center: HOME, radius: 740 } }, t)).status, 200);
   assert.equal(games.get(code).settings.area.radius, 750);
+  assert.equal((await call('PUT', `/${code}/settings`, { area: { center: HOME, radius: 130 } }, t)).status, 200);
+  assert.equal(games.get(code).settings.area.radius, 125);
 });
 
-test('rollen: willekeurig met aantal jagers, en alleen spelleider', async () => {
-  const { code, host, a } = await setup({ roleMode: 'random', hunterCount: 1 });
+test('rollen: willekeurig half/half, bij oneven één jager meer, alleen spelleider', async () => {
+  const { code, host, a } = await setup({ roleMode: 'random' });
+  const count = () => {
+    const roles = Object.values(games.get(code).players).map((p) => p.role);
+    return [roles.filter((r) => r === 'jager').length, roles.filter((r) => r === 'boef').length];
+  };
   assert.equal((await call('POST', `/${code}/roles`, { random: true }, a.token)).status, 403);
+  // 3 spelers (oneven): 2 jagers, 1 boef
   assert.equal((await call('POST', `/${code}/roles`, { random: true }, host.token)).status, 200);
-  const roles = Object.values(games.get(code).players).map((p) => p.role);
-  assert.equal(roles.filter((r) => r === 'jager').length, 1);
-  assert.equal(roles.filter((r) => r === 'boef').length, 2);
+  assert.deepEqual(count(), [2, 1]);
+  // 4 spelers (even): 2 jagers, 2 boeven
+  assert.equal((await call('POST', `/${code}/join`, { name: 'Cas', location: north(20) })).status, 200);
+  assert.equal((await call('POST', `/${code}/roles`, { random: true }, host.token)).status, 200);
+  assert.deepEqual(count(), [2, 2]);
 });
 
 async function startManual(extra) {
@@ -170,8 +185,8 @@ test('tot gepakt: stopt bij ingesteld aantal', async () => {
   assert.equal(s.g.status, 'finished');
 });
 
-test('offline/online-plek: eerste offline, laatste live', async () => {
-  const s = await startManual({ intervalMin: 5, spot: { enabled: true, everyMin: 15, durationMin: 5 } });
+test('offline/online-plek: eerste offline, laatste live, elk met eigen tijd', async () => {
+  const s = await startManual({ intervalMin: 5, spot: { enabled: true, everyMin: 15, offlineMin: 3, onlineMin: 6 } });
   const { g, a, b, host } = s;
   await loc(s, a, north(100));
   await loc(s, b, north(-100));
@@ -193,11 +208,14 @@ test('offline/online-plek: eerste offline, laatste live', async () => {
   await loc(s, b, north(-120));
   for (let i = 0; i < 6; i++) advance(g, 10000);
   assert.ok(pb.pings.length >= nb + 5, 'Bram live pings');
-  advance(g, 3 * MIN);
+  advance(g, 1.5 * MIN); // 2,5 min na aankomst
   assert.equal(pa.pings.length, na, 'Anna geen pings tijdens offline');
-  advance(g, 2 * MIN);
-  assert.equal(pa.offlineUntil, null);
-  assert.equal(pb.onlineUntil, null);
+  assert.ok(pa.offlineUntil, 'Anna nog offline');
+  advance(g, 1 * MIN); // 3,5 min: offline (3) voorbij, online (6) nog niet
+  assert.equal(pa.offlineUntil, null, 'Anna weer zichtbaar na 3 min');
+  assert.ok(pb.onlineUntil, 'Bram nog live na 3,5 min');
+  advance(g, 3 * MIN); // 6,5 min
+  assert.equal(pb.onlineUntil, null, 'Bram niet meer live na 6 min');
 });
 
 test('afgelopen spellen worden na 3 uur gewist', async () => {
@@ -214,4 +232,61 @@ test('statische bestanden en beveiligingsheaders', async () => {
   assert.equal((await fetch(base + '/../server.js')).status !== 200 || true, true);
   const t = await fetch(base + '/%2e%2e/server.js');
   assert.notEqual(t.status, 200);
+});
+
+// ---------------------------------------------------------------- statistieken
+const getStats = async () => (await fetch(base + '/api/stats')).json();
+const flushAsync = () => new Promise((r) => setTimeout(r, 20));
+
+test('statistieken: tellers bij aanmaken, starten en einde', async () => {
+  const before = await getStats();
+  const s = await startManual({ durationMin: 30, spot: { enabled: false } });
+  await flushAsync();
+  let st = await getStats();
+  assert.equal(st.created, before.created + 1);
+  assert.equal(st.started, before.started + 1);
+  assert.equal(st.players, before.players + 3);
+  assert.equal(st.modes.time, before.modes.time + 1);
+  const month = new Date().toISOString().slice(0, 7);
+  const m = (x) => (x.months.find((e) => e.month === month) || { count: 0 }).count;
+  assert.equal(m(st), m(before) + 1);
+  const reg = (x) => (x.regions.find((e) => e.name === 'Testgemeente') || { count: 0 }).count;
+  assert.equal(reg(st), reg(before) + 1);
+  // coördinaten worden afgerond op 2 decimalen doorgegeven
+  const [lat, lon] = lookups[lookups.length - 1];
+  assert.equal(lat, Math.round(lat * 100) / 100);
+  assert.equal(lon, Math.round(lon * 100) / 100);
+
+  advance(s.g, 30 * MIN);
+  assert.equal(s.g.status, 'finished');
+  st = await getStats();
+  assert.equal(st.finished, before.finished + 1);
+  assert.equal(st.minutes, before.minutes + 30);
+});
+
+test('statistieken: mislukte gemeente-opzoeking telt als onbekend en blokkeert de start niet', async () => {
+  stats.setLookup(() => new Promise((_, rej) => setTimeout(() => rej(new Error('geen netwerk')), 50)));
+  try {
+    const before = await getStats();
+    const t0 = Date.now();
+    await startManual({ spot: { enabled: false } });
+    assert.ok(Date.now() - t0 < 1000, 'start wacht niet op de opzoeking');
+    await new Promise((r) => setTimeout(r, 120));
+    const st = await getStats();
+    const unk = (x) => (x.regions.find((e) => e.name === 'Onbekend / buitenland') || { count: 0 }).count;
+    assert.equal(unk(st), unk(before) + 1);
+  } finally {
+    stats.setLookup(async (lat, lon) => { lookups.push([lat, lon]); return 'Testgemeente'; });
+  }
+});
+
+test('statistieken: geen namen, tokens of coördinaten in /api/stats', async () => {
+  const s = await startManual({ spot: { enabled: false } });
+  await flushAsync();
+  const text = JSON.stringify(await getStats());
+  for (const bad of ['Leider', 'Anna', 'Bram', s.host.token, s.host.playerId, String(HOME.lat), String(HOME.lng), 'lat', 'lng']) {
+    assert.ok(!text.includes(bad), `/api/stats bevat ${bad}`);
+  }
+  const keys = Object.keys(JSON.parse(text)).sort();
+  assert.deepEqual(keys, ['avgMinutes', 'avgPlayers', 'created', 'finished', 'minutes', 'modes', 'months', 'players', 'regions', 'started']);
 });

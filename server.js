@@ -11,10 +11,13 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const G = require('./lib/geo');
+const { createStats } = require('./lib/stats');
 
 const CFG = {
   port: Number(process.env.PORT) || 3000,
   dataFile: process.env.DATA_FILE || path.join(__dirname, 'data', 'games.json'),
+  statsFile: process.env.STATS_FILE || null, // standaard: stats.json naast games.json
+  statsRegion: process.env.STATS_REGION !== 'off', // gemeente opzoeken via PDOK
   joinRadiusM: Number(process.env.JOIN_RADIUS_M) || 50, // meedoen alleen binnen zoveel meter van de spelleider
   joinCheck: process.env.JOIN_CHECK !== 'off', // 'off' alleen voor testen
   deleteAfterFinishH: Number(process.env.DELETE_AFTER_FINISH_HOURS) || 3,
@@ -31,6 +34,9 @@ const MIN = 60e3;
 
 /** @type {Map<string, any>} */
 const games = new Map();
+
+// Statistieken (alleen tellers; worden niet met de spellen gewist)
+const stats = createStats({ file: CFG.statsFile || path.join(path.dirname(CFG.dataFile), 'stats.json'), region: CFG.statsRegion });
 
 // ---------------------------------------------------------------- opslag
 function load() {
@@ -101,7 +107,7 @@ function readBody(req) {
 
 // ---------------------------------------------------------------- instellingen
 const DEFAULT_SETTINGS = {
-  area: null, // { center: {lat,lng}, radius: 100..1000 (stappen van 50) }
+  area: null, // { center: {lat,lng}, radius: 50..1000 (stappen van 25) }
   intervalMin: 5, // boeven delen elke X minuten hun locatie
   mode: 'time', // 'time' = vaste speeltijd, 'catch' = tot X boeven gepakt
   durationMin: 60, // speeltijd (mode time)
@@ -109,8 +115,7 @@ const DEFAULT_SETTINGS = {
   catchTarget: 0, // aantal te pakken boeven (mode catch), 0 = alle
   boevenZienElkaar: false,
   roleMode: 'random', // 'random' of 'manual'
-  hunterCount: 1, // aantal jagers bij willekeurig verdelen
-  spot: { enabled: true, everyMin: 15, durationMin: 5 }, // offline/online-mechaniek
+  spot: { enabled: true, everyMin: 15, offlineMin: 5, onlineMin: 5 }, // offline/online-mechaniek
 };
 
 function applySettings(g, s) {
@@ -119,8 +124,8 @@ function applySettings(g, s) {
     if (s.area === null) cur.area = null;
     else {
       if (!s.area || !validLatLng(s.area.center)) fail(400, 'Kies een middelpunt voor het zoekgebied.');
-      const r = Math.round(Number(s.area.radius) / 50) * 50;
-      if (!(r >= 100 && r <= 1000)) fail(400, 'De straal moet tussen 100 m en 1 km liggen.');
+      const r = Math.round(Number(s.area.radius) / 25) * 25;
+      if (!(r >= 50 && r <= 1000)) fail(400, 'De straal moet tussen 50 m en 1 km liggen.');
       cur.area = { center: { lat: +s.area.center.lat, lng: +s.area.center.lng }, radius: r };
     }
   }
@@ -131,11 +136,13 @@ function applySettings(g, s) {
   if (s.catchTarget !== undefined) cur.catchTarget = clampInt(s.catchTarget, 0, CFG.maxPlayers, cur.catchTarget);
   if (s.boevenZienElkaar !== undefined) cur.boevenZienElkaar = !!s.boevenZienElkaar;
   if (s.roleMode !== undefined) cur.roleMode = s.roleMode === 'manual' ? 'manual' : 'random';
-  if (s.hunterCount !== undefined) cur.hunterCount = clampInt(s.hunterCount, 1, CFG.maxPlayers, cur.hunterCount);
   if (s.spot && typeof s.spot === 'object') {
     if (s.spot.enabled !== undefined) cur.spot.enabled = !!s.spot.enabled;
     if (s.spot.everyMin !== undefined) cur.spot.everyMin = clampInt(s.spot.everyMin, 2, 120, cur.spot.everyMin);
-    if (s.spot.durationMin !== undefined) cur.spot.durationMin = clampInt(s.spot.durationMin, 1, 60, cur.spot.durationMin);
+    // durationMin (oud): één tijd voor allebei
+    if (s.spot.durationMin !== undefined) cur.spot.offlineMin = cur.spot.onlineMin = clampInt(s.spot.durationMin, 1, 60, cur.spot.offlineMin);
+    if (s.spot.offlineMin !== undefined) cur.spot.offlineMin = clampInt(s.spot.offlineMin, 1, 60, cur.spot.offlineMin);
+    if (s.spot.onlineMin !== undefined) cur.spot.onlineMin = clampInt(s.spot.onlineMin, 1, 60, cur.spot.onlineMin);
   }
 }
 
@@ -246,6 +253,7 @@ function startGame(g) {
   }
   const modeText = s.mode === 'time' ? `speeltijd ${s.durationMin} min` : `tot ${catchTarget(g)} boef/boeven gepakt zijn`;
   log(g, `Het spel is gestart (${modeText}). Boeven delen elke ${s.intervalMin} min hun locatie.`, 'start');
+  stats.onStart(g); // niet afwachten: de gemeente-opzoeking mag de start niet ophouden
 }
 
 function catchTarget(g) {
@@ -260,6 +268,7 @@ function endGame(g, reason) {
   g.status = 'finished';
   g.finishedAt = Date.now();
   g.endReason = reason;
+  stats.onFinish(g, g.clock.acc);
   for (const p of players(g)) p.pendingCatch = null;
   log(g, `Het spel is afgelopen: ${reason}`, 'end');
 }
@@ -334,7 +343,7 @@ function tick(g) {
     if (activeBoeven(g).length > 0) {
       const pt = G.randomPointInCircle(s.area.center, s.area.radius * 0.85);
       g.spot = { lat: pt.lat, lng: pt.lng, createdAt: gt, arrived: [], done: false };
-      log(g, `Nieuwe plek gekozen! De eerste boef daar gaat ${s.spot.durationMin} min offline, de laatste deelt ${s.spot.durationMin} min live.`, 'spot');
+      log(g, `Nieuwe plek gekozen! De eerste boef daar gaat ${s.spot.offlineMin} min offline, de laatste deelt ${s.spot.onlineMin} min live.`, 'spot');
     }
   }
 
@@ -356,20 +365,20 @@ function checkSpotArrival(g, p) {
   spot.arrived.push(p.id);
   const active = activeBoeven(g);
   if (spot.arrived.length === 1) {
-    p.offlineUntil = gt + s.spot.durationMin * MIN;
+    p.offlineUntil = gt + s.spot.offlineMin * MIN;
     p.onlineUntil = null;
-    log(g, `${p.name} was als eerste bij de plek en is ${s.spot.durationMin} min offline!`, 'spot');
+    log(g, `${p.name} was als eerste bij de plek en is ${s.spot.offlineMin} min offline!`, 'spot');
   } else {
     log(g, `${p.name} is ook bij de plek`, 'spot');
   }
   const remaining = active.filter((b) => !spot.arrived.includes(b.id));
   if (remaining.length === 1 && active.length >= 2) {
     const last = remaining[0];
-    last.onlineUntil = gt + s.spot.durationMin * MIN;
+    last.onlineUntil = gt + s.spot.onlineMin * MIN;
     last.offlineUntil = null;
     last.nextOnlinePingAt = null;
     spot.done = true;
-    log(g, `${last.name} is als laatste over en deelt ${s.spot.durationMin} min live de locatie!`, 'spot');
+    log(g, `${last.name} is als laatste over en deelt ${s.spot.onlineMin} min live de locatie!`, 'spot');
   } else if (remaining.length === 0) {
     spot.done = true;
   }
@@ -408,7 +417,8 @@ function updateLocation(g, p, body) {
 function assignRandomRoles(g) {
   const ps = players(g);
   if (ps.length < 2) fail(400, 'Er zijn minstens 2 spelers nodig.');
-  const hunters = Math.min(g.settings.hunterCount, ps.length - 1);
+  // Even aantal: half/half. Oneven: één jager meer dan boeven.
+  const hunters = Math.ceil(ps.length / 2);
   const shuffled = ps.map((p) => [crypto.randomInt(1e9), p]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   shuffled.forEach((p, i) => { p.role = i < hunters ? 'jager' : 'boef'; });
   log(g, `De rollen zijn willekeurig verdeeld: ${hunters} jager(s), ${ps.length - hunters} boef/boeven`, 'roles');
@@ -419,6 +429,7 @@ async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean); // api, games, CODE, action
   const method = req.method;
 
+  if (parts[1] === 'stats' && parts.length === 2 && method === 'GET') return json(res, 200, stats.snapshot());
   if (parts[1] !== 'games') fail(404, 'Onbekend');
 
   // Nieuw spel
@@ -437,6 +448,7 @@ async function api(req, res, url) {
     if (body.settings) applySettings(g, body.settings);
     if (validLatLng(body.location)) updateLocation(g, host, body.location);
     games.set(g.code, g);
+    stats.onCreate();
     log(g, `${name} heeft het spel gemaakt en is spelleider`, 'info');
     commit(g);
     return json(res, 200, { code: g.code, playerId: host.id, token: host.token });
@@ -614,6 +626,7 @@ async function api(req, res, url) {
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
 };
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -664,10 +677,11 @@ if (require.main === module) {
   const shutdown = () => {
     fs.mkdirSync(path.dirname(CFG.dataFile), { recursive: true });
     fs.writeFileSync(CFG.dataFile, JSON.stringify([...games.values()]));
+    try { stats.flush(); } catch {}
     process.exit(0);
   };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 }
 
-module.exports = { server, games, CFG, tick, gameNow };
+module.exports = { server, games, CFG, tick, gameNow, stats };
