@@ -7,7 +7,7 @@ const path = require('path');
 
 process.env.DATA_FILE = path.join(os.tmpdir(), `js-test-${process.pid}.json`);
 process.env.STATS_FILE = path.join(os.tmpdir(), `js-test-stats-${process.pid}.json`);
-const { server, games, tick, stats } = require('../server');
+const { server, games, tick, stats, counters, CFG } = require('../server');
 // Geen netwerk in tests: de gemeente-opzoeking wordt vervangen.
 const lookups = [];
 stats.setLookup(async (lat, lon) => { lookups.push([lat, lon]); return 'Testgemeente'; });
@@ -49,6 +49,7 @@ test('aanmelden alleen binnen 50 m van de spelleider', async () => {
   const far = await call('POST', `/${code}/join`, { name: 'Ver', location: north(80) });
   assert.equal(far.status, 403);
   assert.match(far.body.error, /te ver/);
+  assert.doesNotMatch(far.body.error, /\(\d+ m\)/, 'geen afstand in de melding');
   const noLoc = await call('POST', `/${code}/join`, { name: 'Geen' });
   assert.equal(noLoc.status, 400);
   const dup = await call('POST', `/${code}/join`, { name: 'anna', location: north(10) });
@@ -289,4 +290,84 @@ test('statistieken: geen namen, tokens of coördinaten in /api/stats', async () 
   }
   const keys = Object.keys(JSON.parse(text)).sort();
   assert.deepEqual(keys, ['avgMinutes', 'avgPlayers', 'created', 'finished', 'minutes', 'modes', 'months', 'players', 'regions', 'started']);
+});
+
+// ------------------------------------------------------------------ beveiliging
+test('spelcode heeft 6 tekens', async () => {
+  counters.clear();
+  const { code } = await setup();
+  assert.match(code, /^[A-Z2-9]{6}$/);
+});
+
+test('onbekende code en ongeldige token geven hetzelfde antwoord', async () => {
+  counters.clear();
+  const { code } = await setup();
+  const wrongToken = await call('GET', `/${code}`, null, 'nope');
+  const noGame = await call('GET', '/ZZZZZZ', null, 'nope');
+  assert.equal(wrongToken.status, 404);
+  assert.deepEqual(wrongToken, noGame);
+});
+
+test('raden van spelcodes wordt begrensd, echte spelers merken niets', async () => {
+  counters.clear();
+  const s = await setup();
+  for (let i = 0; i < CFG.limits.miss.max; i++) assert.equal((await call('GET', `/ZZZZ${String(i).padStart(2, '0')}`)).status, 404);
+  assert.equal((await call('GET', '/ZZZZZZ')).status, 429);
+  assert.equal((await call('GET', `/${s.code}`)).status, 429, 'bestaand spel zonder token: zelfde antwoord');
+  assert.equal((await call('POST', `/${s.code}/join`, { name: 'Cas', location: north(10) })).status, 429);
+  assert.equal((await call('GET', `/${s.code}`, null, s.a.token)).status, 200, 'speler met token kan door');
+  counters.clear();
+});
+
+test('afstand peilen bij meedoen wordt begrensd', async () => {
+  counters.clear();
+  const { code } = await setup();
+  for (let i = 0; i < CFG.limits.joinFarIp.max; i++)
+    assert.equal((await call('POST', `/${code}/join`, { name: `V${i}`, location: north(100 + i * 10) })).status, 403);
+  assert.equal((await call('POST', `/${code}/join`, { name: 'Vx', location: north(500) })).status, 429);
+  counters.clear();
+});
+
+test('aanmaken van spellen wordt begrensd per IP', async () => {
+  counters.clear();
+  const max = CFG.limits.create.max;
+  CFG.limits.create.max = 2;
+  try {
+    const mk = () => call('POST', '', { name: 'L', location: HOME });
+    assert.equal((await mk()).status, 200);
+    assert.equal((await mk()).status, 200);
+    assert.equal((await mk()).status, 429);
+  } finally { CFG.limits.create.max = max; counters.clear(); }
+});
+
+test('geen prototype-vervuiling via playerId', async () => {
+  counters.clear();
+  const s = await startManual({ spot: { enabled: false } });
+  for (const id of ['__proto__', 'constructor', 'toString']) {
+    assert.equal((await call('POST', `/${s.code}/catch`, { playerId: id }, s.host.token)).status, 400);
+    assert.equal((await call('POST', `/${s.code}/kick`, { playerId: id }, s.host.token)).status, 400);
+  }
+  const lobby = await setup();
+  assert.equal((await call('POST', `/${lobby.code}/roles`, { playerId: '__proto__', role: 'boef' }, lobby.host.token)).status, 400);
+  assert.equal(({}).role, undefined);
+});
+
+test('maximaal 2 live-verbindingen per speler', async () => {
+  counters.clear();
+  const s = await setup();
+  const ctrls = [];
+  const open = async () => {
+    const c = new AbortController(); ctrls.push(c);
+    const res = await fetch(`${base}/api/games/${s.code}/events?token=${s.a.token}`, { signal: c.signal });
+    const reader = res.body.getReader();
+    await reader.read();
+    return reader;
+  };
+  const first = await open();
+  await open(); await open();
+  // De eerste stream is door de server gesloten.
+  let done = false;
+  while (!done) ({ done } = await first.read());
+  assert.ok(done);
+  for (const c of ctrls) c.abort();
 });

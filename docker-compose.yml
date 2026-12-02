@@ -10,6 +10,7 @@ services:
       - jachtseizoen-data:/data
     environment:
       - TZ=Europe/Amsterdam
+      - TRUST_PROXY=1 # echte IP uit X-Forwarded-For (voor limieten); alleen achter je reverse proxy
       # - JOIN_RADIUS_M=50
       # - DELETE_AFTER_FINISH_HOURS=3
 volumes:

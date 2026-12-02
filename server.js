@@ -27,6 +27,19 @@ const CFG = {
   staleLocationSec: 90,
   maxPlayers: 40,
   visiblePings: 3,
+  codeLength: 6,
+  maxGames: Number(process.env.MAX_GAMES) || 5000,
+  maxStreamsPerPlayer: 2,
+  // Alleen aanzetten achter een reverse proxy die X-Forwarded-For zelf zet (Caddy, nginx).
+  trustProxy: process.env.TRUST_PROXY === '1',
+  // Limieten per IP-adres (en per spel), tegen raden van spelcodes, afstand-peilen en overbelasting.
+  limits: {
+    api: { max: 1200, windowMs: 60e3 }, // alle API-verzoeken
+    create: { max: 20, windowMs: 3600e3 }, // nieuwe spellen
+    miss: { max: 30, windowMs: 10 * 60e3 }, // onbekende spelcode of ongeldige token
+    joinFarIp: { max: 10, windowMs: 10 * 60e3 }, // meedoen geweigerd wegens afstand, per IP
+    joinFarGame: { max: 30, windowMs: 10 * 60e3 }, // idem, per spel (ongeacht IP)
+  },
 };
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -56,16 +69,17 @@ function save() {
     });
   }, 1000);
 }
+function deleteGame(code) {
+  games.delete(code);
+  for (const s of streams.get(code) || []) s.res.end();
+  streams.delete(code);
+}
 function cleanup() {
   const now = Date.now();
   for (const [code, g] of games) {
     const finishedOld = g.status === 'finished' && now - g.finishedAt > CFG.deleteAfterFinishH * 3600e3;
     const idle = now - g.updatedAt > CFG.deleteIdleH * 3600e3;
-    if (finishedOld || idle) {
-      games.delete(code);
-      for (const s of streams.get(code) || []) s.res.end();
-      streams.delete(code);
-    }
+    if (finishedOld || idle) deleteGame(code);
   }
   save();
 }
@@ -75,7 +89,7 @@ const rid = (n = 16) => crypto.randomBytes(n).toString('hex');
 function newCode() {
   const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let c;
-  do c = Array.from({ length: 5 }, () => letters[crypto.randomInt(letters.length)]).join('');
+  do c = Array.from({ length: CFG.codeLength }, () => letters[crypto.randomInt(letters.length)]).join('');
   while (games.has(c));
   return c;
 }
@@ -87,6 +101,37 @@ class HttpError extends Error {
   constructor(status, msg) { super(msg); this.status = status; }
 }
 const fail = (status, msg) => { throw new HttpError(status, msg); };
+
+// Alleen echte spelers (eigen eigenschap), nooit iets uit de prototype-keten zoals "__proto__".
+const getPlayer = (g, id) => (typeof id === 'string' && Object.hasOwn(g.players, id) ? g.players[id] : null);
+
+// ---------------------------------------------------------------- limieten
+/** @type {Map<string, {n: number, reset: number}>} */
+const counters = new Map();
+function clientIp(req) {
+  if (CFG.trustProxy) {
+    // De proxy voegt het echte adres als laatste toe; eerdere waarden kan de client zelf verzinnen.
+    const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
+    if (xff.length) return xff[xff.length - 1];
+  }
+  return req.socket.remoteAddress || '?';
+}
+function isLimited(kind, key) {
+  const c = counters.get(`${kind}:${key}`);
+  return !!c && Date.now() < c.reset && c.n >= CFG.limits[kind].max;
+}
+function count(kind, key) {
+  const k = `${kind}:${key}`;
+  const now = Date.now();
+  let c = counters.get(k);
+  if (!c || now >= c.reset) counters.set(k, (c = { n: 0, reset: now + CFG.limits[kind].windowMs }));
+  c.n++;
+}
+const TOO_MANY = 'Te veel pogingen. Wacht een paar minuten en probeer het opnieuw.';
+function pruneCounters() {
+  const now = Date.now();
+  for (const [k, c] of counters) if (now >= c.reset) counters.delete(k);
+}
 
 function json(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -198,7 +243,7 @@ function viewFor(g, me) {
     me: {
       id: me.id, name: me.name, role: me.role, host: me.id === g.hostId, caught: me.caught,
       nextPingAt: me.nextPingAt, offlineUntil: me.offlineUntil, onlineUntil: me.onlineUntil,
-      pendingCatch: me.pendingCatch ? { byName: g.players[me.pendingCatch.by]?.name || '?' } : null,
+      pendingCatch: me.pendingCatch ? { byName: getPlayer(g, me.pendingCatch.by)?.name || '?' } : null,
       outside: me.outside,
     },
     players: list,
@@ -219,7 +264,7 @@ function broadcast(g) {
   const set = streams.get(g.code);
   if (!set) return;
   for (const s of set) {
-    const me = g.players[s.playerId];
+    const me = getPlayer(g, s.playerId);
     if (!me) { s.res.write('event: kicked\ndata: {}\n\n'); s.res.end(); set.delete(s); continue; }
     s.res.write(`data: ${JSON.stringify(viewFor(g, me))}\n\n`);
   }
@@ -425,15 +470,21 @@ function assignRandomRoles(g) {
 }
 
 // ---------------------------------------------------------------- API
+const NOT_FOUND = 'Spel niet gevonden. Klopt de code?';
 async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean); // api, games, CODE, action
   const method = req.method;
+  const ip = clientIp(req);
+  if (isLimited('api', ip)) fail(429, TOO_MANY);
+  count('api', ip);
 
   if (parts[1] === 'stats' && parts.length === 2 && method === 'GET') return json(res, 200, stats.snapshot());
   if (parts[1] !== 'games') fail(404, 'Onbekend');
 
   // Nieuw spel
   if (method === 'POST' && parts.length === 2) {
+    if (isLimited('create', ip)) fail(429, 'Je hebt veel spellen aangemaakt. Probeer het later nog eens.');
+    if (games.size >= CFG.maxGames) fail(503, 'Het is erg druk. Probeer het later nog eens.');
     const body = await readBody(req);
     const name = clean(body.name);
     if (!name) fail(400, 'Vul een bijnaam in.');
@@ -448,18 +499,28 @@ async function api(req, res, url) {
     if (body.settings) applySettings(g, body.settings);
     if (validLatLng(body.location)) updateLocation(g, host, body.location);
     games.set(g.code, g);
+    count('create', ip);
     stats.onCreate();
     log(g, `${name} heeft het spel gemaakt en is spelleider`, 'info');
     commit(g);
     return json(res, 200, { code: g.code, playerId: host.id, token: host.token });
   }
 
+  // Onbekende code en ongeldige token geven hetzelfde antwoord, en mislukte pogingen
+  // worden geteld: zo kan niemand bestaande spelcodes raden. Spelers met een geldige
+  // token (bijv. op hetzelfde wifi-netwerk) merken niets van de limiet.
+  const notFound = () => {
+    if (isLimited('miss', ip)) fail(429, TOO_MANY);
+    count('miss', ip);
+    fail(404, NOT_FOUND);
+  };
   const g = games.get(String(parts[2] || '').toUpperCase());
-  if (!g) fail(404, 'Spel niet gevonden. Klopt de code?');
+  if (!g) notFound();
   const action = parts[3] || '';
 
   // Meedoen (alleen in de lobby en binnen 50 m van de spelleider)
   if (method === 'POST' && action === 'join') {
+    if (isLimited('miss', ip)) fail(429, TOO_MANY); // zelfde antwoord als bij een onbekende code
     const body = await readBody(req);
     const name = clean(body.name);
     if (!name) fail(400, 'Vul een bijnaam in.');
@@ -471,9 +532,13 @@ async function api(req, res, url) {
       const host = g.players[g.hostId];
       if (!host.live || Date.now() - host.live.t > 3 * MIN)
         fail(400, 'De spelleider moet de app open hebben om je toe te laten. Probeer het zo nog eens.');
-      const d = G.distance(body.location, host.live);
-      if (d > CFG.joinRadiusM)
-        fail(403, `Je bent te ver van de spelleider (${Math.round(d)} m). Je moet binnen ${CFG.joinRadiusM} m staan.`);
+      if (isLimited('joinFarIp', ip) || isLimited('joinFarGame', g.code)) fail(429, TOO_MANY);
+      // Geen afstand in de melding: daarmee zou je de plek van de spelleider kunnen uitrekenen.
+      if (G.distance(body.location, host.live) > CFG.joinRadiusM) {
+        count('joinFarIp', ip);
+        count('joinFarGame', g.code);
+        fail(403, `Je bent te ver van de spelleider. Je moet binnen ${CFG.joinRadiusM} m staan.`);
+      }
     }
     const p = newPlayer(name);
     g.players[p.id] = p;
@@ -485,8 +550,8 @@ async function api(req, res, url) {
 
   // Alles hieronder vereist een token
   const token = req.headers['x-token'] || url.searchParams.get('token');
-  const me = token && players(g).find((p) => p.token === token);
-  if (!me) fail(401, 'Geen toegang tot dit spel.');
+  const me = typeof token === 'string' && token ? players(g).find((p) => p.token === token) : null;
+  if (!me) notFound();
   const isHost = me.id === g.hostId;
 
   if (method === 'GET' && action === '') return json(res, 200, viewFor(g, me));
@@ -496,7 +561,11 @@ async function api(req, res, url) {
     res.write(`retry: 3000\ndata: ${JSON.stringify(viewFor(g, me))}\n\n`);
     if (!streams.has(g.code)) streams.set(g.code, new Set());
     const entry = { res, playerId: me.id };
-    streams.get(g.code).add(entry);
+    const set = streams.get(g.code);
+    // Maximaal een paar streams per speler: de oudste wordt gesloten.
+    const mine = [...set].filter((s) => s.playerId === me.id);
+    for (const old of mine.slice(0, Math.max(0, mine.length - CFG.maxStreamsPerPlayer + 1))) { old.res.end(); set.delete(old); }
+    set.add(entry);
     req.on('close', () => streams.get(g.code)?.delete(entry));
     return;
   }
@@ -514,7 +583,7 @@ async function api(req, res, url) {
   if (method === 'POST' && action === 'catch') {
     if (g.status !== 'running') fail(400, 'Het spel loopt niet.');
     if (me.role !== 'jager') fail(403, 'Alleen jagers kunnen iemand pakken.');
-    const target = g.players[body.playerId];
+    const target = getPlayer(g, body.playerId);
     if (!target || target.role !== 'boef' || target.caught) fail(400, 'Deze boef kan nu niet gepakt worden.');
     target.pendingCatch = { by: me.id, at: Date.now() };
     commit(g);
@@ -525,7 +594,7 @@ async function api(req, res, url) {
   if (method === 'POST' && action === 'confirm-catch') {
     if (g.status !== 'running') fail(400, 'Het spel loopt niet.');
     if (!me.pendingCatch) fail(400, 'Er is geen vangst om te bevestigen.');
-    const hunter = g.players[me.pendingCatch.by];
+    const hunter = getPlayer(g, me.pendingCatch.by);
     me.pendingCatch = null;
     if (body.accept) {
       const gt = gameNow(g);
@@ -554,7 +623,7 @@ async function api(req, res, url) {
     log(g, `${me.name} heeft het spel verlaten`, 'leave');
     if (isHost) {
       const next = players(g)[0];
-      if (!next) { games.delete(g.code); save(); return json(res, 200, { ok: true }); }
+      if (!next) { deleteGame(g.code); save(); return json(res, 200, { ok: true }); }
       g.hostId = next.id;
       log(g, `${next.name} is nu spelleider`, 'info');
     }
@@ -575,7 +644,7 @@ async function api(req, res, url) {
     if (g.status !== 'lobby') fail(400, 'Rollen kunnen alleen voor de start worden verdeeld.');
     if (body.random) assignRandomRoles(g);
     else {
-      const target = g.players[body.playerId];
+      const target = getPlayer(g, body.playerId);
       if (!target || !['jager', 'boef'].includes(body.role)) fail(400, 'Ongeldige rol');
       target.role = body.role;
     }
@@ -612,7 +681,7 @@ async function api(req, res, url) {
     return json(res, 200, { ok: true });
   }
   if (method === 'POST' && action === 'kick') {
-    const target = g.players[body.playerId];
+    const target = getPlayer(g, body.playerId);
     if (!target || target.id === me.id) fail(400, 'Ongeldig');
     delete g.players[target.id];
     log(g, `${target.name} is verwijderd door de spelleider`, 'leave');
@@ -670,6 +739,7 @@ load();
 for (const g of games.values()) g.dirty = false;
 setInterval(() => { for (const g of games.values()) tick(g); }, 1000).unref();
 setInterval(cleanup, 5 * MIN).unref();
+setInterval(pruneCounters, MIN).unref();
 setInterval(() => { for (const set of streams.values()) for (const s of set) s.res.write(': ping\n\n'); }, 20e3).unref();
 
 if (require.main === module) {
@@ -684,4 +754,4 @@ if (require.main === module) {
   process.on('SIGINT', shutdown);
 }
 
-module.exports = { server, games, CFG, tick, gameNow, stats };
+module.exports = { server, games, CFG, tick, gameNow, stats, counters };

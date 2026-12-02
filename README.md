@@ -6,7 +6,7 @@ De requirements staan in het document "Jachtseizoen-app: requirements v1".
 
 ## Wat zit erin (versie 1)
 
-- **Spel maken en meedoen** met een spelcode van 5 tekens, zoals bij Kahoot. Alleen een bijnaam, geen account.
+- **Spel maken en meedoen** met een spelcode van 6 tekens, zoals bij Kahoot. Alleen een bijnaam, geen account.
 - **Alleen in de buurt meedoen:** je kunt alleen meedoen als je binnen 50 m van de spelleider staat.
 - **Zoekgebied:** middelpunt op de kaart en een straal van 50 m tot 1 km, in stappen van 25 m. Buiten het gebied krijgt de speler een waarschuwing (scherm en trillen) en komt het in het logboek.
 - **Rollen:** de spelleider kiest willekeurig verdelen (evenveel jagers als boeven, bij oneven één jager meer) of zelf indelen. De spelleider speelt zelf mee.
@@ -69,6 +69,7 @@ location / {
     proxy_pass http://127.0.0.1:3000;
     proxy_http_version 1.1;
     proxy_set_header Connection "";
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_buffering off;
     proxy_read_timeout 1h;
 }
@@ -88,6 +89,8 @@ Spelgegevens staan in het volume `jachtseizoen-data` (`/data/games.json`), zodat
 | `DELETE_IDLE_HOURS` | 24 | Spel zonder activiteit wordt na zoveel uur gewist |
 | `JOIN_CHECK` | aan | Zet op `off` om de 50 m-controle uit te zetten (alleen voor testen) |
 | `STATS_REGION` | aan | Zet op `off` om geen gemeente op te zoeken via PDOK |
+| `TRUST_PROXY` | uit | Zet op `1` achter een reverse proxy, zodat de limieten per echt IP-adres tellen (staat aan in `docker-compose.yml`). Niet aanzetten als de app direct aan internet hangt. |
+| `MAX_GAMES` | 5000 | Maximaal aantal spellen tegelijk |
 | `STATS_FILE` | `stats.json` naast `games.json` | Bestand voor de statistieken |
 
 ## Lokaal ontwikkelen

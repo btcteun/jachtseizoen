@@ -292,7 +292,7 @@ function renderJoin(prefill) {
         <p class="eyebrow">Verbind met je team</p>
         <p class="lead">Voer de spelcode in en kies een bijnaam.</p>
         <label for="code">Spelcode</label>
-        <input id="code" class="code-input" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="•••••">
+        <input id="code" class="code-input" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="••••••">
         <label for="name">Bijnaam</label>
         <div class="field">${I.user}<input id="name" type="text" maxlength="16" autocomplete="off" value="${esc(Session.lastName)}" placeholder="Bijnaam"></div>
         <div id="err"></div>
@@ -307,7 +307,7 @@ function renderJoin(prefill) {
     const code = $('#code').value.trim().toUpperCase();
     const name = $('#name').value.trim();
     $('#err').innerHTML = '';
-    if (code.length !== 5) return ($('#err').innerHTML = '<div class="error">De code heeft 5 tekens.</div>');
+    if (code.length !== 6) return ($('#err').innerHTML = '<div class="error">De code heeft 6 tekens.</div>');
     if (!name) return ($('#err').innerHTML = '<div class="error">Vul een bijnaam in.</div>');
     btn.disabled = true; btn.textContent = 'LOCATIE BEPALEN…';
     try {
@@ -489,7 +489,7 @@ const Game = {
     if (!Geo.pos || !this.view) return;
     if (!force && Date.now() - this.lastSent < 4000) return;
     this.lastSent = Date.now();
-    try { await api('POST', `/${this.view.code}/location`, Geo.pos); } catch (e) { if (e.status === 401) this.lost(); }
+    try { await api('POST', `/${this.view.code}/location`, Geo.pos); } catch (e) { if (e.status === 404) this.lost(); }
   },
 
   lost() {
@@ -544,7 +544,7 @@ function connect(s) {
   es.addEventListener('kicked', () => Game.lost());
   es.onerror = async () => {
     // Controleren of het spel nog bestaat; anders probeert EventSource het zelf opnieuw.
-    try { await api('GET', `/${s.code}`); } catch (e) { if (e.status === 401 || e.status === 404) Game.lost(); }
+    try { await api('GET', `/${s.code}`); } catch (e) { if (e.status === 404) Game.lost(); }
   };
 }
 
