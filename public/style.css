@@ -290,6 +290,12 @@ details summary { cursor: pointer; padding: 6px 3px; font-size: 11px; letter-spa
 /* eigen positie: blauw met witte rand en pulsering */
 .me-icon span { position: absolute; inset: 0; border-radius: 50%; background: var(--blue); border: 3px solid #fff; box-shadow: 0 0 15px var(--blue); z-index: 1; }
 .me-icon::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--blue); animation: puls 2s ease-out infinite; }
+/* kijkrichting: blauwe bundel zoals bij Google Maps, draait mee met het kompas */
+.me-icon .beam { display: none; position: absolute; left: 50%; bottom: 50%; width: 76px; height: 64px; margin-left: -38px;
+  transform-origin: 50% 100%; transform: rotate(var(--heading, 0deg)); transition: transform .25s linear; pointer-events: none;
+  background: radial-gradient(circle at 50% 100%, rgba(0, 102, 255, .75) 0, transparent 70%);
+  clip-path: polygon(50% 100%, 0 0, 100% 0); }
+.me-icon.has-heading .beam { display: block; }
 @keyframes puls { from { transform: scale(1); opacity: .9; } to { transform: scale(3.2); opacity: 0; } }
 /* geheime plek: gele ster */
 .spot-icon { color: #ffca28; filter: drop-shadow(0 0 10px #ffca28); animation: knipper 1.6s infinite; }

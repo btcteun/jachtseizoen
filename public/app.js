@@ -140,7 +140,9 @@ const Geo = {
     this.watchId = navigator.geolocation.watchPosition(
       (p) => {
         this.error = null;
+        const prev = this.pos;
         this.pos = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, t: Date.now() };
+        Heading.fromGps(p.coords, prev, this.pos);
         this.listeners.forEach((fn) => fn(this.pos));
       },
       (e) => { this.error = e; this.listeners.forEach((fn) => fn(null)); },
@@ -170,6 +172,57 @@ const Geo = {
   },
 };
 
+// Kijk-/looprichting voor het pijltje bij je eigen stip. Eerst het kompas van de telefoon;
+// heeft die geen kompas (of geen toestemming), dan de richting waarin je loopt volgens de GPS.
+const Heading = {
+  deg: null, src: null, compassAt: 0, listeners: new Set(), started: false,
+  set(deg, src) {
+    if (deg == null || isNaN(deg)) return;
+    this.deg = ((deg % 360) + 360) % 360; this.src = src;
+    this.listeners.forEach((fn) => fn(this.deg));
+  },
+  onOrientation(e) {
+    let h = null;
+    if (typeof e.webkitCompassHeading === 'number' && e.webkitCompassHeading >= 0) h = e.webkitCompassHeading; // iPhone
+    else if (e.absolute && typeof e.alpha === 'number') h = 360 - e.alpha; // Android
+    if (h == null) return;
+    const scr = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+    Heading.compassAt = Date.now();
+    Heading.set(h + scr, 'kompas');
+  },
+  start() {
+    if (this.started) return;
+    this.started = true;
+    if ('ondeviceorientationabsolute' in window) window.addEventListener('deviceorientationabsolute', this.onOrientation);
+    else window.addEventListener('deviceorientation', this.onOrientation);
+    // iPhone vraagt toestemming voor het kompas, en dat mag alleen na een tik.
+    const D = window.DeviceOrientationEvent;
+    if (D && typeof D.requestPermission === 'function') {
+      const ask = () => {
+        document.removeEventListener('click', ask, true);
+        D.requestPermission().catch(() => {});
+      };
+      document.addEventListener('click', ask, true);
+    }
+  },
+  // Terugval: koers uit de GPS, of zelf berekend uit de laatste stap als je echt loopt.
+  fromGps(c, prev, cur) {
+    if (Date.now() - this.compassAt < 3000) return; // kompas werkt, dat is beter
+    if (typeof c.heading === 'number' && !isNaN(c.heading) && c.speed > 0.7) return this.set(c.heading, 'gps');
+    if (!prev) return;
+    if (!this.lastFix) this.lastFix = prev;
+    const moved = distance(this.lastFix, cur);
+    if (moved < Math.max(8, (cur.accuracy || 0) * 0.8)) return;
+    this.set(bearing(this.lastFix, cur), 'gps');
+    this.lastFix = cur;
+  },
+};
+function bearing(a, b) {
+  const r = Math.PI / 180, y = Math.sin((b.lng - a.lng) * r) * Math.cos(b.lat * r);
+  const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lng - a.lng) * r);
+  return Math.atan2(y, x) / r;
+}
+
 // Scherm aan houden tijdens het spel (een web-app kan geen locatie delen met het scherm uit).
 const Wake = {
   lock: null, wanted: false,
@@ -196,7 +249,7 @@ function makeMap(el, center, zoom = 16) {
   L.tileLayer(TILE_URL, { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
   return map;
 }
-const meIcon = () => L.marker([0, 0], { icon: L.divIcon({ className: 'me-icon', html: '<span></span>', iconSize: [18, 18] }), interactive: false, zIndexOffset: 1000 });
+const meIcon = () => L.marker([0, 0], { icon: L.divIcon({ className: 'me-icon', html: '<i class="beam"></i><span></span>', iconSize: [18, 18] }), interactive: false, zIndexOffset: 1000 });
 
 // ------------------------------------------------------------------ router
 const app = $('#app');
@@ -472,6 +525,7 @@ const Game = {
     if (this.es) this.es.close();
     clearInterval(this.timer); clearInterval(this.sendTimer);
     Geo.listeners.delete(this.onPos);
+    Heading.listeners.delete(this.onHeading);
     if (this.map) this.map.remove();
     Object.assign(this, { view: null, es: null, map: null, layers: null, meMarker: null, areaLayer: null, fitted: false, prevStatus: null, shownCatch: false, panel: 'main' });
     Wake.off();
@@ -529,6 +583,18 @@ function renderGame() {
   Geo.listeners.add(Game.onPos);
   Geo.start();
   if (Geo.pos) Game.onPos(Geo.pos);
+  Game.onHeading = (deg) => {
+    const el = Game.meMarker && Game.meMarker.getElement();
+    if (!el) return;
+    // niet de lange weg om draaien bij de overgang 359° → 0°
+    const prev = Game.headingShown ?? deg;
+    Game.headingShown = prev + ((((deg - prev) % 360) + 540) % 360) - 180;
+    el.classList.add('has-heading');
+    el.style.setProperty('--heading', `${Game.headingShown}deg`);
+  };
+  Heading.listeners.add(Game.onHeading);
+  Heading.start();
+  Game.meMarker.on('add', () => { if (Heading.deg != null) Game.onHeading(Heading.deg); });
   Game.sendTimer = setInterval(() => Game.sendLocation(false), 5000);
 
   $('#tmenu').onclick = showMenu;
