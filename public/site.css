@@ -143,7 +143,7 @@ strong { color: var(--text); }
 
 /* stappen */
 .steps { counter-reset: stap; list-style: none; padding: 0; margin: 0; }
-.steps > li { counter-increment: stap; position: relative; padding-left: 0; margin: 0; }
+.steps > li { counter-increment: stap; position: relative; margin: 0; }
 .steps > li::before { content: counter(stap, decimal-leading-zero); display: block; font: 900 30px/1 Montserrat, sans-serif; color: var(--orange); text-shadow: 0 0 14px #ff550055; margin-bottom: 12px; letter-spacing: .04em; }
 
 /* schermafbeeldingen */
