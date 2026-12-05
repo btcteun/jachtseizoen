@@ -154,7 +154,7 @@ function readBody(req) {
 
 // ---------------------------------------------------------------- instellingen
 const DEFAULT_SETTINGS = {
-  area: null, // { center: {lat,lng}, radius: 50..1000 (stappen van 25) }
+  area: null, // cirkel { center: {lat,lng}, radius: 50..1000 (stappen van 25) } of getekend { points: [{lat,lng}..], center }
   intervalMin: 5, // boeven delen elke X minuten hun locatie
   mode: 'time', // 'time' = vaste speeltijd, 'catch' = tot X boeven gepakt
   durationMin: 60, // speeltijd (mode time)
@@ -165,10 +165,24 @@ const DEFAULT_SETTINGS = {
   spot: { enabled: true, everyMin: 15, offlineMin: 5, onlineMin: 5 }, // offline/online-mechaniek
 };
 
+// Vrij getekend zoekgebied: 3..200 punten, niet te klein en niet te groot.
+function parsePolygon(raw) {
+  if (raw.length < 3) fail(400, 'Teken een gebied met minstens 3 punten.');
+  if (raw.length > 200) fail(400, 'Het gebied heeft te veel punten (max 200).');
+  if (!raw.every(validLatLng)) fail(400, 'Ongeldig punt in het zoekgebied.');
+  const r6 = (x) => Math.round(x * 1e6) / 1e6;
+  const points = raw.map((p) => ({ lat: r6(+p.lat), lng: r6(+p.lng) }));
+  const b = G.bounds(points);
+  if (G.distance({ lat: b.south, lng: b.west }, { lat: b.north, lng: b.east }) > 3000) fail(400, 'Het gebied is te groot (max 3 km van hoek tot hoek).');
+  if (G.polygonArea(points) < 2000) fail(400, 'Het gebied is te klein. Teken het wat groter.');
+  return { points, center: { lat: r6((b.south + b.north) / 2), lng: r6((b.west + b.east) / 2) } };
+}
+
 function applySettings(g, s) {
   const cur = g.settings;
   if (s.area !== undefined) {
     if (s.area === null) cur.area = null;
+    else if (s.area && Array.isArray(s.area.points)) cur.area = parsePolygon(s.area.points);
     else {
       if (!s.area || !validLatLng(s.area.center)) fail(400, 'Kies een middelpunt voor het zoekgebied.');
       const r = Math.round(Number(s.area.radius) / 25) * 25;
@@ -424,7 +438,7 @@ function tick(g) {
   if (s.spot.enabled && g.spotNextAt != null && gt >= g.spotNextAt) {
     g.spotNextAt = gt + s.spot.everyMin * MIN;
     if (activeBoeven(g).length > 0) {
-      const pt = G.randomPointInCircle(s.area.center, s.area.radius * 0.85);
+      const pt = G.randomPointInArea(s.area);
       g.spot = { lat: pt.lat, lng: pt.lng, createdAt: gt, arrived: [], done: false };
       log(g, `Nieuwe plek gekozen! De eerste boef daar gaat ${s.spot.offlineMin} min offline, de laatste deelt ${s.spot.onlineMin} min live.`, 'spot');
     }
@@ -480,11 +494,11 @@ function updateLocation(g, p, body) {
   if (g.status !== 'running') return;
   const area = g.settings.area;
   if (area) {
-    const d = G.distance(p.live, area.center);
-    if (!p.outside && d > area.radius + 10) {
+    const d = G.outsideBy(p.live, area);
+    if (!p.outside && d > 10) {
       p.outside = true;
       log(g, `${p.name} is buiten het zoekgebied gekomen`, 'outside');
-    } else if (p.outside && d <= area.radius) {
+    } else if (p.outside && d === 0) {
       p.outside = false;
       log(g, `${p.name} is weer binnen het zoekgebied`, 'inside');
     }

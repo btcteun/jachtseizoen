@@ -29,6 +29,68 @@ function distance(a, b) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
+// Zoekgebied: cirkel { center, radius } of getekend { points, center } (zelfde logica als lib/geo.js).
+const isPoly = (a) => !!a && Array.isArray(a.points);
+function inPolygon(p, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    if ((a.lat > p.lat) !== (b.lat > p.lat) && p.lng < ((b.lng - a.lng) * (p.lat - a.lat)) / (b.lat - a.lat) + a.lng) inside = !inside;
+  }
+  return inside;
+}
+function edgeDistance(p, pts) {
+  const R = 6371000, rad = (d) => (d * Math.PI) / 180, k = Math.cos(rad(p.lat));
+  const xy = (q) => ({ x: rad(q.lng - p.lng) * R * k, y: rad(q.lat - p.lat) * R });
+  let best = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const a = xy(pts[i]), b = xy(pts[(i + 1) % pts.length]);
+    const dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
+    const t = len ? Math.max(0, Math.min(1, -(a.x * dx + a.y * dy) / len)) : 0;
+    best = Math.min(best, Math.hypot(a.x + t * dx, a.y + t * dy));
+  }
+  return best;
+}
+// Hoeveel meter buiten het gebied (0 = binnen).
+function outsideBy(p, a) {
+  if (isPoly(a)) return inPolygon(p, a.points) ? 0 : edgeDistance(p, a.points);
+  return Math.max(0, distance(p, a.center) - a.radius);
+}
+function polyAreaM2(pts) {
+  const R = 6371000, rad = (d) => (d * Math.PI) / 180, k = Math.cos(rad(pts[0].lat));
+  let s = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    s += rad(a.lng - pts[0].lng) * k * rad(b.lat - pts[0].lat) - rad(b.lng - pts[0].lng) * k * rad(a.lat - pts[0].lat);
+  }
+  return (Math.abs(s) / 2) * R * R;
+}
+function areaLabel(a) {
+  if (!isPoly(a)) return `${a.radius} m`;
+  const m2 = polyAreaM2(a.points);
+  return m2 >= 100000 ? `${(m2 / 1e6).toFixed(2).replace('.', ',')} km²` : `${Math.round(m2 / 100) * 100} m²`;
+}
+// Leaflet-laag voor het gebied.
+function areaShape(a, opts) {
+  return isPoly(a) ? L.polygon(a.points.map((q) => [q.lat, q.lng]), opts) : L.circle([a.center.lat, a.center.lng], { radius: a.radius, ...opts });
+}
+// Douglas-Peucker op schermpixels: maakt een vrij getekende lijn netjes en klein.
+function simplifyPx(pts, tol) {
+  if (pts.length < 3) return pts.slice();
+  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+  const stack = [[0, pts.length - 1]];
+  while (stack.length) {
+    const [i, j] = stack.pop();
+    const a = pts[i], b = pts[j], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+    let max = 0, idx = -1;
+    for (let k = i + 1; k < j; k++) {
+      const d = Math.abs(dy * pts[k].x - dx * pts[k].y + b.x * a.y - b.y * a.x) / len;
+      if (d > max) { max = d; idx = k; }
+    }
+    if (max > tol) { keep[idx] = 1; stack.push([i, idx], [idx, j]); }
+  }
+  return pts.filter((_, k) => keep[k]);
+}
 function fmtDist(m) { return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`; }
 
 function toast(text, ms = 3000) {
@@ -388,13 +450,25 @@ function settingsForm(s) {
   const tile = (id, min, max, val, label) => `<label><span class="num"><input id="${id}" type="number" inputmode="numeric" min="${min}" max="${max}" value="${val}">min</span><small>${label}</small></label>`;
   return `
       <label>Kies het zoekgebied</label>
-      <div id="setmap" class="mapbox"></div>
-      <div class="maphint">TIK OP DE KAART VOOR HET MIDDEN</div>
-      <div class="range-row">
-        <input id="radius" type="range" min="50" max="1000" step="25" value="${s.area ? s.area.radius : 300}" aria-label="Straal">
-        <b><span id="rval">${s.area ? s.area.radius : 300}</span> m</b>
+      <div class="segmented" id="shape">
+        <button type="button" data-v="circle" class="${isPoly(s.area) ? '' : 'selected'}">Cirkel</button>
+        <button type="button" data-v="draw">Tekenen</button>
+        <button type="button" data-v="points" class="${isPoly(s.area) ? 'selected' : ''}">Punten</button>
       </div>
-      <button class="secondary small-btn" id="here" type="button">${I.pin} MIDDEN OP MIJN PLEK</button>
+      <div id="setmap" class="mapbox"></div>
+      <div class="maphint" id="maphint"></div>
+      <div id="shape-circle">
+        <div class="range-row">
+          <input id="radius" type="range" min="50" max="1000" step="25" value="${s.area && !isPoly(s.area) ? s.area.radius : 300}" aria-label="Straal">
+          <b><span id="rval">${s.area && !isPoly(s.area) ? s.area.radius : 300}</span> m</b>
+        </div>
+        <button class="secondary small-btn" id="here" type="button">${I.pin} MIDDEN OP MIJN PLEK</button>
+      </div>
+      <div id="shape-poly" class="poly-tools hidden">
+        <button class="secondary small-btn" id="polyundo" type="button">↶ PUNT WEG</button>
+        <button class="secondary small-btn" id="polyclear" type="button">✕ OPNIEUW</button>
+        <button class="secondary small-btn" id="polypan" type="button">✋ KAART SCHUIVEN</button>
+      </div>
 
       <label>Spelvorm</label>
       <div class="segmented" id="mode">
@@ -434,27 +508,122 @@ function bindSettings(s) {
   const pos = Geo.pos;
   const center = st.area ? [st.area.center.lat, st.area.center.lng] : pos ? [pos.lat, pos.lng] : null;
   const map = makeMap($('#setmap'), center, 15);
-  let circle = null, marker = null;
-  const draw = () => {
-    if (!st.area) return;
-    const c = [st.area.center.lat, st.area.center.lng];
-    if (!circle) {
-      circle = L.circle(c, { radius: st.area.radius, color: '#00aaff', weight: 2, fillColor: '#0066ff', fillOpacity: 0.2, className: 'glow-blue' }).addTo(map);
-      marker = L.marker(c, { icon: L.divIcon({ className: 'pin-icon', html: I.pin, iconSize: [32, 32], iconAnchor: [16, 30] }), interactive: false }).addTo(map);
-    } else { circle.setLatLng(c).setRadius(st.area.radius); marker.setLatLng(c); }
-    map.fitBounds(circle.getBounds(), { padding: [20, 20] });
+  // Cirkel en getekend gebied worden apart onthouden, zodat wisselen niets weggooit.
+  let shape = isPoly(st.area) ? 'points' : 'circle';
+  let circleArea = isPoly(st.area) ? null : st.area;
+  let pts = isPoly(st.area) ? st.area.points.map((q) => ({ ...q })) : [];
+  let panning = false;
+  const BLUE = { color: '#00aaff', weight: 2, fillColor: '#0066ff', fillOpacity: 0.2, className: 'glow-blue' };
+  const layer = L.layerGroup().addTo(map);
+  const vertexIcon = L.divIcon({ className: 'vertex-icon', iconSize: [18, 18], iconAnchor: [9, 9] });
+  const sync = () => { st.area = shape === 'circle' ? circleArea : pts.length >= 3 ? { points: pts } : null; };
+  const HINTS = {
+    circle: 'TIK OP DE KAART VOOR HET MIDDEN',
+    draw: 'TEKEN MET JE VINGER EEN RONDJE OM HET SPEELGEBIED',
+    points: 'TIK OP DE KAART OM HOEKPUNTEN TE ZETTEN · SLEEP EEN PUNT OM HET TE VERPLAATSEN',
   };
-  const setCenter = (lat, lng) => { st.area = { center: { lat, lng }, radius: +$('#radius').value }; draw(); };
-  map.on('click', (e) => setCenter(e.latlng.lat, e.latlng.lng));
+  const draw = (fit) => {
+    sync();
+    layer.clearLayers();
+    if (shape === 'circle') {
+      if (!circleArea) return;
+      const c = areaShape(circleArea, BLUE).addTo(layer);
+      L.marker([circleArea.center.lat, circleArea.center.lng], { icon: L.divIcon({ className: 'pin-icon', html: I.pin, iconSize: [32, 32], iconAnchor: [16, 30] }), interactive: false }).addTo(layer);
+      if (fit) map.fitBounds(c.getBounds(), { padding: [20, 20] });
+      return;
+    }
+    if (!pts.length) return;
+    const ll = pts.map((q) => [q.lat, q.lng]);
+    const poly = (pts.length >= 3 ? L.polygon(ll, BLUE) : L.polyline(ll, BLUE)).addTo(layer);
+    if (shape === 'points') {
+      pts.forEach((q, i) => {
+        const m = L.marker([q.lat, q.lng], { icon: vertexIcon, draggable: true, autoPan: true }).addTo(layer);
+        m.on('drag', (e) => { pts[i] = { lat: e.latlng.lat, lng: e.latlng.lng }; poly.setLatLngs(pts.map((p) => [p.lat, p.lng])); });
+        m.on('dragend', () => draw());
+      });
+    }
+    if (fit && pts.length >= 2) map.fitBounds(poly.getBounds(), { padding: [20, 20] });
+  };
+  const setShape = (v) => {
+    shape = v;
+    $('#shape').querySelectorAll('button').forEach((x) => x.classList.toggle('selected', x.dataset.v === v));
+    $('#shape-circle').classList.toggle('hidden', v !== 'circle');
+    $('#shape-poly').classList.toggle('hidden', v === 'circle');
+    $('#polyundo').classList.toggle('hidden', v !== 'points');
+    $('#setmap').classList.toggle('big', v !== 'circle');
+    $('#maphint').textContent = HINTS[v];
+    setPanning(false);
+    draw(true);
+    setTimeout(() => map.invalidateSize(), 50);
+  };
+  // In tekenmodus schuift de kaart niet mee met je vinger (behalve met de schuifknop).
+  const setPanning = (on) => {
+    panning = on;
+    const drawing = shape === 'draw' && !panning;
+    if (drawing) map.dragging.disable(); else map.dragging.enable();
+    $('#setmap').classList.toggle('drawing', drawing);
+    $('#polypan').classList.toggle('selected', panning);
+    $('#polypan').innerHTML = panning ? '✏️ TEKENEN' : '✋ KAART SCHUIVEN';
+    $('#polypan').classList.toggle('hidden', shape !== 'draw');
+  };
+  $('#shape').querySelectorAll('button').forEach((b) => (b.onclick = () => setShape(b.dataset.v)));
+  $('#polyundo').onclick = () => { pts.pop(); draw(); };
+  $('#polyclear').onclick = () => { pts = []; draw(); if (shape === 'draw') setPanning(false); };
+  $('#polypan').onclick = () => setPanning(!panning);
+
+  // Vrij tekenen met vinger of muis.
+  const box = $('#setmap');
+  let stroke = null;
+  const fingers = new Set();
+  const toLL = (e) => map.mouseEventToLatLng(e);
+  box.addEventListener('pointerdown', (e) => {
+    fingers.add(e.pointerId);
+    if (shape !== 'draw' || panning || e.target.closest('.leaflet-control')) return;
+    if (fingers.size > 1) { stroke = null; draw(); return; } // twee vingers = zoomen
+    stroke = [toLL(e)];
+    box.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  box.addEventListener('pointermove', (e) => {
+    if (!stroke) return;
+    const ll = toLL(e);
+    const last = map.latLngToContainerPoint(stroke[stroke.length - 1]);
+    if (last.distanceTo(map.latLngToContainerPoint(ll)) < 3) return;
+    stroke.push(ll);
+    layer.clearLayers();
+    L.polyline(stroke, BLUE).addTo(layer);
+  });
+  const endStroke = (e) => {
+    fingers.delete(e.pointerId);
+    if (!stroke) return;
+    const s = stroke; stroke = null;
+    const px = s.map((ll) => map.latLngToContainerPoint(ll));
+    let tol = 4, simple = simplifyPx(px, tol);
+    while (simple.length > 80) simple = simplifyPx(px, (tol *= 1.5));
+    if (simple.length > 2 && simple[0].distanceTo(simple[simple.length - 1]) < 8) simple.pop(); // begin = eind
+    if (simple.length < 3) { toast('Teken een rondje om het speelgebied.'); draw(); return; }
+    pts = simple.map((p) => { const ll = map.containerPointToLatLng(p); return { lat: ll.lat, lng: ll.lng }; });
+    draw();
+    setPanning(true); // klaar: kaart weer vrij; "Tekenen" om opnieuw te tekenen
+    toast('Gebied getekend! Tik op Punten om hoeken te verschuiven.');
+  };
+  box.addEventListener('pointerup', endStroke);
+  box.addEventListener('pointercancel', endStroke);
+
+  const setCenter = (lat, lng) => { circleArea = { center: { lat, lng }, radius: +$('#radius').value }; draw(true); };
+  map.on('click', (e) => {
+    if (shape === 'circle') setCenter(e.latlng.lat, e.latlng.lng);
+    else if (shape === 'points') { pts.push({ lat: e.latlng.lat, lng: e.latlng.lng }); draw(); }
+  });
   $('#radius').oninput = () => {
     $('#rval').textContent = $('#radius').value;
-    if (st.area) { st.area.radius = +$('#radius').value; draw(); }
+    if (circleArea) { circleArea.radius = +$('#radius').value; draw(true); }
   };
   $('#here').onclick = async () => {
     try { const p = await Geo.once(); setCenter(p.lat, p.lng); } catch (e) { toast(e.message); }
   };
   if (!center) Geo.once().then((p) => map.setView([p.lat, p.lng], 15)).catch(() => {});
-  draw();
+  setShape(shape);
   setTimeout(() => map.invalidateSize(), 100);
 
   const seg = (id, key, toggles) => {
@@ -467,7 +636,7 @@ function bindSettings(s) {
   seg('mode', 'mode', { time: '#mode-time', catch: '#mode-catch' });
 
   return () => ({
-    area: st.area,
+    area: isPoly(st.area) ? { points: st.area.points } : st.area,
     mode: st.mode,
     roleMode: $('#roleMode').value,
     durationMin: +$('#durationMin').value,
@@ -502,7 +671,7 @@ function renderCreate() {
     $('#err').innerHTML = '';
     const err = (m) => { $('#err').innerHTML = `<div class="error">${esc(m)}</div>`; };
     if (!name) return err('Vul je bijnaam in.');
-    if (!settings.area) return err('Tik op de kaart om het zoekgebied te kiezen.');
+    if (!settings.area) return err('Kies het zoekgebied: tik op de kaart of teken een gebied (minstens 3 punten).');
     btn.disabled = true; btn.textContent = 'LOCATIE BEPALEN…';
     try {
       const pos = await Geo.once();
@@ -691,7 +860,7 @@ function drawMap() {
   Game.areaLayer.clearLayers();
   if (a) {
     const ac = v.me.role === 'boef' ? '#00ff66' : '#ff5500';
-    const c = L.circle([a.center.lat, a.center.lng], { radius: a.radius, color: ac, weight: 2, dashArray: '8 7', fillColor: ac, fillOpacity: 0.08, interactive: false, className: v.me.role === 'boef' ? 'glow-green' : 'glow-orange' }).addTo(Game.areaLayer);
+    const c = areaShape(a, { color: ac, weight: 2, dashArray: '8 7', fillColor: ac, fillOpacity: 0.08, interactive: false, className: v.me.role === 'boef' ? 'glow-green' : 'glow-orange' }).addTo(Game.areaLayer);
     if (!Game.fitted) { Game.map.fitBounds(c.getBounds(), { padding: [10, 10] }); Game.fitted = true; }
   }
   Game.layers.clearLayers();
@@ -742,8 +911,9 @@ function updateBanners() {
   if (Geo.error) b.push(['danger', Geo.error.code === 1 ? `${I.warn} Locatie staat uit! Zet locatie aan voor deze website` : `${I.pin} Locatie niet gevonden`]);
   if (v.status === 'paused') b.push(['pause-banner', `${I.pause} Pauze: alle klokken staan stil`]);
   if (playing && pos && a) {
-    outside = distance(pos, a.center) > a.radius;
-    if (outside) b.push(['danger', `${I.warn} Buiten zoekgebied! ${I.warn}<br><small>Ga ${fmtDist(distance(pos, a.center) - a.radius)} terug</small>`]);
+    const out = outsideBy(pos, a);
+    outside = out > 0;
+    if (outside) b.push(['danger', `${I.warn} Buiten zoekgebied! ${I.warn}<br><small>Ga ${fmtDist(out)} terug</small>`]);
     if (outside && !Game.wasOutside) buzz([500, 200, 500, 200, 500]);
     // Sirene bij het verlaten van het gebied, en elke 10 s zolang je buiten bent.
     if (outside && (!Game.wasOutside || Date.now() - (Game.outsideSoundAt || 0) > 10000)) { Sound.play('gebied'); Game.outsideSoundAt = Date.now(); }
@@ -819,7 +989,7 @@ function summary(s) {
     ? `Vaste tijd: ${s.durationMin} min, gepakt = ${s.returnMin} min wachten`
     : `Tot ${s.catchTarget ? s.catchTarget : 'alle'} boef/boeven gepakt`;
   const spot = s.spot.enabled ? `Plek elke ${s.spot.everyMin} min (${s.spot.offlineMin} min offline, ${s.spot.onlineMin} min online)` : 'Geen offline/online-plek';
-  return `${mode} · Locatie elke ${s.intervalMin} min · Gebied ${s.area ? s.area.radius + ' m' : 'niet ingesteld'} · ${spot}${s.boevenZienElkaar ? ' · Boeven zien elkaar' : ''}`;
+  return `${mode} · Locatie elke ${s.intervalMin} min · Gebied ${s.area ? (isPoly(s.area) ? 'getekend, ' : '') + areaLabel(s.area) : 'niet ingesteld'} · ${spot}${s.boevenZienElkaar ? ' · Boeven zien elkaar' : ''}`;
 }
 
 function editSettings(v) {
@@ -851,7 +1021,7 @@ function renderPlaying(el, v) {
   else stats.push(['blue-tile', I.mask, `${boeven.length - caught}`, 'Boeven vrij']);
   if (boef && v.spot && !v.spot.done && !v.me.caught) stats.push([third, I.star, '<span id="st-spot"></span>', 'Naar plek']);
   else if (s.spot.enabled && v.spotNextAt != null) stats.push([third, boef ? I.star : I.pin, '<span id="st-spotnext"></span>', 'Nieuwe plek']);
-  else if (s.area) stats.push([third, I.pin, `${s.area.radius} m`, 'Zonestraal']);
+  else if (s.area) stats.push([third, I.pin, areaLabel(s.area), isPoly(s.area) ? 'Gebied' : 'Zonestraal']);
   $('#hud').innerHTML = stats.map(([c, ic, val, l]) => `<div class="hud-tile ${c}">${ic}<b>${val}</b><small>${l}</small></div>`).join('');
 
   let body = '';
@@ -969,7 +1139,7 @@ async function showMenu() {
     { label: 'Spel verlaten', cls: 'primary danger-btn', value: 'leave' },
   ], { close: true });
   if (choice === 'log') showLog();
-  if (choice === 'fit' && v && v.settings.area) Game.map.fitBounds(L.latLng(v.settings.area.center.lat, v.settings.area.center.lng).toBounds(v.settings.area.radius * 2));
+  if (choice === 'fit' && v && v.settings.area) Game.map.fitBounds(areaShape(v.settings.area, {}).getBounds(), { padding: [10, 10] });
   if (choice === 'me' && Geo.pos) Game.map.setView([Geo.pos.lat, Geo.pos.lng], 17);
   if (choice === 'sound') { Sound.enabled = !Sound.enabled; toast(Sound.enabled ? 'Geluid staat aan' : 'Geluid staat uit'); if (Sound.enabled) Sound.play('locatie'); }
   if (choice === 'leave') {

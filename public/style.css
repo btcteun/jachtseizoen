@@ -338,3 +338,10 @@ details summary { cursor: pointer; padding: 6px 3px; font-size: 11px; letter-spa
 .region .rank { width: 20px; color: var(--muted); font-size: 11px; font-weight: 800; }
 .region b { flex: 1; font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .region .cnt { color: var(--green); font-weight: 900; font-variant-numeric: tabular-nums; }
+
+/* Speelgebied vrij tekenen / punten zetten */
+.mapbox.big { height: 300px; }
+.mapbox.drawing, .mapbox.drawing .leaflet-container { cursor: crosshair; touch-action: none; }
+.poly-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.poly-tools .selected { background: var(--orange); color: #111; }
+.vertex-icon { background: #fff; border: 3px solid #00aaff; border-radius: 50%; box-shadow: 0 0 8px #0066ff; }

@@ -238,6 +238,55 @@ test('tot gepakt: stopt bij ingesteld aantal', async () => {
   assert.equal((await view(s, s.b)).winner, 'jagers', 'winnaar staat in de weergave');
 });
 
+// Vrij getekend gebied: L-vorm rond HOME (punt = meters oost/noord).
+const at = (e, n) => ({ lat: HOME.lat + n / 111320, lng: HOME.lng + e / (111320 * Math.cos((HOME.lat * Math.PI) / 180)) });
+const L_SHAPE = [at(-200, -200), at(200, -200), at(200, 0), at(0, 0), at(0, 400), at(-200, 400)];
+
+test('zoekgebied tekenen: polygoon wordt gecontroleerd en opgeslagen', async () => {
+  const { code, host } = await setup();
+  const t = host.token;
+  const put = (area) => call('PUT', `/${code}/settings`, { area }, t);
+  assert.equal((await put({ points: L_SHAPE.slice(0, 2) })).status, 400, 'minstens 3 punten');
+  assert.equal((await put({ points: [at(0, 0), at(5, 0), at(0, 5)] })).status, 400, 'te klein');
+  assert.equal((await put({ points: [at(-2000, -2000), at(2000, -2000), at(0, 2000)] })).status, 400, 'te groot');
+  assert.equal((await put({ points: [...L_SHAPE.slice(0, 3), { lat: 'x', lng: 1 }] })).status, 400, 'ongeldig punt');
+  assert.equal((await put({ points: Array.from({ length: 201 }, (_, i) => at(100 * Math.cos(i), 100 * Math.sin(i))) })).status, 400, 'te veel punten');
+  const ok = await put({ points: L_SHAPE });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  const area = games.get(code).settings.area;
+  assert.equal(area.points.length, 6);
+  assert.ok(area.center && Number.isFinite(area.center.lat), 'middelpunt voor kaart en statistiek');
+  assert.equal(area.radius, undefined);
+  // Terug naar een cirkel kan ook.
+  assert.equal((await put({ center: HOME, radius: 300 })).status, 200);
+  assert.equal(games.get(code).settings.area.points, undefined);
+});
+
+test('getekend gebied: punt-in-polygoon, ook in een inham', () => {
+  const G = require('../lib/geo');
+  const area = { points: L_SHAPE };
+  assert.equal(G.outsideBy(at(-100, 300), area), 0, 'in de smalle arm');
+  assert.equal(G.outsideBy(at(100, -100), area), 0, 'in de brede voet');
+  const inham = G.outsideBy(at(100, 100), area); // binnen de rechthoek eromheen, maar buiten de L
+  assert.ok(Math.abs(inham - 100) < 2, `100 m buiten, was ${inham}`);
+  assert.ok(Math.abs(G.outsideBy(at(-300, 0), area) - 100) < 2);
+  for (let i = 0; i < 200; i++) {
+    const pt = G.randomPointInArea(area);
+    assert.ok(G.pointInPolygon(pt, L_SHAPE), 'plek ligt in het gebied');
+  }
+});
+
+test('getekend gebied: buiten en weer binnen wordt gelogd', async () => {
+  const s = await startManual({ spot: { enabled: false }, area: { points: L_SHAPE } });
+  s.g.players[s.a.playerId].live = null;
+  await loc(s, s.a, at(150, 150)); // in de inham: buiten
+  await new Promise((r) => setTimeout(r, 1600));
+  await loc(s, s.a, at(-100, 300));
+  const log = s.g.log.map((l) => l.text).join('\n');
+  assert.match(log, /Anna is buiten het zoekgebied/);
+  assert.match(log, /Anna is weer binnen/);
+});
+
 test('offline/online-plek: eerste offline, laatste live, elk met eigen tijd', async () => {
   const s = await startManual({ intervalMin: 5, spot: { enabled: true, everyMin: 15, offlineMin: 3, onlineMin: 6 } });
   const { g, a, b, host } = s;
