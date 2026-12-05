@@ -7,11 +7,10 @@ services:
     ports:
       - "127.0.0.1:3000:3000" # alleen lokaal; zet je reverse proxy (HTTPS) hiervoor
     volumes:
-      - jachtseizoen-data:/data
+      - ./data:/data # spellen en statistieken staan op de host in ./data (moet schrijfbaar zijn voor uid 1000)
     environment:
       - TZ=Europe/Amsterdam
       - TRUST_PROXY=1 # echte IP uit X-Forwarded-For (voor limieten); alleen achter je reverse proxy
+      - SITE_URL=https://onlinejachtseizoen.nl # voor sitemap.xml en robots.txt
       # - JOIN_RADIUS_M=50
       # - DELETE_AFTER_FINISH_HOURS=3
-volumes:
-  jachtseizoen-data:
