@@ -3,24 +3,138 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Jachtseizoen: het buitenspel met boeven en jagers, met gratis app</title>
+  <meta name="description" content="Jachtseizoen is een spannend buitenspel: boeven vluchten, jagers zoeken. De gratis app regelt het zoekgebied, de klok en de locaties. Geen account nodig.">
   <meta name="theme-color" content="#121212">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Jachtseizoen">
-  <title>Jachtseizoen</title>
-  <link rel="manifest" href="/manifest.webmanifest">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="nl_NL">
+  <meta property="og:site_name" content="Jachtseizoen">
+  <meta property="og:title" content="Jachtseizoen: het buitenspel met boeven en jagers, met gratis app">
+  <meta property="og:description" content="Jachtseizoen is een spannend buitenspel: boeven vluchten, jagers zoeken. De gratis app regelt het zoekgebied, de klok en de locaties. Geen account nodig.">
+  <meta property="og:image" content="/icon-512.png">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon-192.png">
-  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="/style.css">
+  <link rel="preload" href="/fonts/montserrat-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/site.css">
 </head>
 <body>
-  <div id="app"></div>
-  <div id="modal" class="modal hidden"></div>
-  <div id="toast" class="toast hidden"></div>
-  <script src="/vendor/leaflet/leaflet.js"></script>
-  <script src="/sounds.js"></script>
-  <script src="/app.js"></script>
+  <a class="skip" href="#inhoud">Naar de inhoud</a>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="logo" href="/"><img src="/icon-192.png" alt="" width="34" height="34">Jachtseizoen</a>
+      <nav class="nav" aria-label="Hoofdmenu"><a href="/spelregels">Spelregels</a><a href="/zo-werkt-de-app">Zo werkt de app</a><a href="/voor-ouders">Voor ouders</a><a href="/veelgestelde-vragen">Vragen</a></nav>
+      <a class="btn small" href="/app/">Open de app <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
+    </div>
+  </header>
+  <main id="inhoud">
+
+    <section class="hero">
+      <div class="wrap">
+        <div>
+          <span class="eyebrow">Tactisch buitenspel</span>
+          <div class="brackets"><h1>Jachtseizoen</h1><p class="tag">VLUCHTEN. ZOEKEN. PAKKEN!</p></div>
+          <p class="intro">De boeven vluchten door de buurt, de jagers zitten ze op de hielen. Elke paar minuten verraadt de app waar de boeven zijn. Kunnen jullie ontsnappen, of pakken jullie ze allemaal?</p>
+          <div class="cta-row"><a class="btn" href="/app/">Open de app <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a><a class="btn ghost" href="/spelregels">Spelregels</a></div>
+          <ul class="badges"><li>Gratis</li><li>Geen account</li><li>Niets installeren</li><li>Na afloop alles gewist</li></ul>
+        </div>
+        <div class="hero-visual"><div class="radar" aria-hidden="true"><i></i><b></b><span class="dot d1"></span><span class="dot d2"></span><span class="dot d3"></span></div></div>
+      </div>
+    </section>
+    <div class="stripe" aria-hidden="true"></div>
+
+    <section class="section" id="wat-is-het">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow green">Wat is jachtseizoen?</span>
+          <h2>Verstoppertje en tikkertje in één, maar dan in de hele buurt</h2>
+          <p class="lead">Jachtseizoen speel je buiten met een groep vrienden. Je wordt verdeeld in twee teams: de <strong>boeven</strong> en de <strong>jagers</strong>. De boeven proberen uit handen van de jagers te blijven, maar moeten regelmatig hun locatie laten zien. De jagers gebruiken die hints om ze op te sporen en te pakken.</p>
+        </div>
+        <div class="grid two">
+          <div class="card role boef"><span class="label">BOEF</span><h3>Vluchten en verstoppen</h3><p>Je deelt automatisch elke paar minuten je locatie. Daartussen ben je onzichtbaar. Blijf binnen het zoekgebied, verander vaak van richting en werk samen met je medeboeven.</p></div>
+          <div class="card role jager"><span class="label">JAGER</span><h3>Zoeken en pakken</h3><p>Je ziet op de kaart waar elke boef de laatste drie keer was. Spreek af wie welke kant op gaat, sluit de boeven in en tik ze aan. Gepakt is pas gepakt als de boef het bevestigt.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section alt" id="zo-speel-je">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow orange">In vier stappen</span>
+          <h2>Zo speel je met de app</h2>
+        </div>
+        <ol class="steps grid four">
+          <li class="card"><h3>Spel maken</h3><p>De spelleider tikt op <strong>Nieuw spel</strong>, kiest het zoekgebied op de kaart en stelt de speeltijd in.</p></li>
+          <li class="card"><h3>Meedoen</h3><p>De anderen tikken op <strong>Meedoen</strong> en vullen de spelcode van 6 tekens in. Je moet wel vlak bij de spelleider staan.</p></li>
+          <li class="card"><h3>Rollen verdelen</h3><p>De app verdeelt jagers en boeven eerlijk, of de spelleider deelt zelf in. Daarna start de jacht.</p></li>
+          <li class="card"><h3>De jacht</h3><p>Boeven vluchten, jagers zoeken. De app houdt de tijd, de locaties en alle vangsten bij tot er een winnaar is.</p></li>
+        </ol>
+        <p style="margin-top:26px"><a href="/zo-werkt-de-app">Bekijk alle schermen van de app</a></p>
+      </div>
+    </section>
+
+    <section class="section" id="functies">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="eyebrow green">Wat de app doet</span>
+          <h2>Jullie rennen, de app houdt de score bij</h2>
+        </div>
+        <div class="grid three">
+          <div class="card"><div class="ico " aria-hidden="true"><svg class="s" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 12h.01M10.5 12h.01M14 12h.01M17.5 12h.01"/></svg></div><h3>Spelcode</h3><p>Meedoen met een code van 6 tekens, net als bij Kahoot. Alleen een bijnaam, geen account.</p></div>
+          <div class="card"><div class="ico green" aria-hidden="true"><svg class="s" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg></div><h3>Zoekgebied</h3><p>Een cirkel van 50 m tot 1 km, of teken zelf een gebied. Wie erbuiten komt, krijgt meteen een waarschuwing.</p></div>
+          <div class="card"><div class="ico " aria-hidden="true"><svg class="f" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 22.5s-7.5-6.6-7.5-12.6a7.5 7.5 0 0 1 15 0c0 6-7.5 12.6-7.5 12.6zm0-9.6a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg></div><h3>Locaties delen</h3><p>Boeven delen automatisch om de zoveel minuten hun plek. Jagers zien de laatste drie locaties per boef.</p></div>
+          <div class="card"><div class="ico green" aria-hidden="true"><svg class="s" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5"/></svg></div><h3>Offline / online-plek</h3><p>Een geheime plek op de kaart, alleen voor boeven. De eerste die er is gaat even offline, de laatste is een tijdje live te volgen.</p></div>
+          <div class="card"><div class="ico blue" aria-hidden="true"><svg class="s" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.6 2M9 2.5h6"/></svg></div><h3>Twee spelvormen</h3><p>Spelen op vaste tijd (gepakte boeven komen terug) of doorgaan tot genoeg boeven gepakt zijn.</p></div>
+          <div class="card"><div class="ico blue" aria-hidden="true"><svg class="f" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></div><h3>Pauze en logboek</h3><p>De spelleider kan de jacht pauzeren. In het logboek zie je alles terug wat er gebeurd is.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section alt" id="ouders">
+      <div class="wrap split">
+        <div>
+          <span class="eyebrow">Voor ouders</span>
+          <h2>Veilig, privé en zonder gedoe</h2>
+          <p class="lead">Jachtseizoen is gemaakt voor kinderen die samen buiten spelen. Daarom vraagt de app niets wat niet nodig is.</p>
+          <ul>
+            <li><strong>Geen account, geen e-mail, geen telefoonnummer.</strong> Alleen een bijnaam.</li>
+            <li><strong>Alleen medespelers</strong> zien locaties, en alleen wat de spelregels toelaten. Boeven zien de jagers nooit.</li>
+            <li><strong>Alles wordt gewist:</strong> 3 uur na afloop verdwijnt het spel met alle locaties van de server.</li>
+            <li><strong>Geen reclame en geen tracking.</strong></li>
+          </ul>
+          <p><a href="/voor-ouders">Alles over veiligheid en privacy</a></p>
+        </div>
+        <div class="card" style="text-align:center"><div class="ico green" style="margin:0 auto 14px" aria-hidden="true"><svg class="f" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 1.8l8.8 3.3v6.6c0 5.6-3.8 9.6-8.8 10.9-5-1.3-8.8-5.3-8.8-10.9V5.1zm0 4.9l1.5 3.1 3.4.5-2.5 2.4.6 3.4-3-1.6-3 1.6.6-3.4-2.5-2.4 3.4-.5z"/></svg></div><h3>Gemaakt door een ouder</h3><p>Ontstaan omdat een groep kinderen van 11 vaak jachtseizoen speelt en een app wilde die alles eerlijk bijhoudt.</p></div>
+      </div>
+    </section>
+    <section class="cta-band">
+      <div class="wrap">
+        <span class="eyebrow orange">Klaar om te spelen?</span>
+        <h2>Jachtseizoen is geopend</h2>
+        <p>Eén iemand maakt een spel, de rest doet mee met de spelcode. Geen account, geen download uit de app store.</p>
+        <div class="cta-row"><a class="btn" href="/app/">Open de app <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a><a class="btn ghost" href="/spelregels">Lees de spelregels</a></div>
+      </div>
+    </section>
+    <div class="stripe" aria-hidden="true"></div>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="cols">
+        <div>
+          <a class="logo" href="/"><img src="/icon-192.png" alt="" width="34" height="34">Jachtseizoen</a>
+          <p style="margin-top:14px;max-width:340px">Het buitenspel voor boeven en jagers, met een gratis app die het zoekgebied, de klok en de locaties bijhoudt.</p>
+          <a class="btn small" href="/app/">Open de app <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
+        </div>
+        <div>
+          <h3>Het spel</h3>
+          <ul><li><a href="/spelregels">Spelregels</a></li><li><a href="/spelregels#tips">Tips voor jagers en boeven</a></li><li><a href="/spelregels#varianten">Varianten</a></li></ul>
+        </div>
+        <div>
+          <h3>De app</h3>
+          <ul><li><a href="/app/">App openen</a></li><li><a href="/zo-werkt-de-app">Zo werkt de app</a></li><li><a href="/voor-ouders">Veiligheid en privacy</a></li><li><a href="/veelgestelde-vragen">Veelgestelde vragen</a></li><li><a href="/app/stats">Statistieken</a></li></ul>
+        </div>
+      </div>
+      <p class="small">Gratis, zonder account en zonder reclame. Kaart: © OpenStreetMap-bijdragers.</p>
+    </div>
+  </footer>
 </body>
 </html>
