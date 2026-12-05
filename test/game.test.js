@@ -336,6 +336,43 @@ test('statische bestanden en beveiligingsheaders', async () => {
   assert.notEqual(t.status, 200);
 });
 
+test('website op /, app op /app/', async () => {
+  const get = (p) => fetch(base + p, { redirect: 'manual' });
+  const home = await get('/');
+  assert.equal(home.status, 200);
+  const html = await home.text();
+  assert.match(html, /href="\/app\/"/, 'homepage linkt naar de app');
+  assert.doesNotMatch(html, /leaflet/, 'homepage is de website, niet de app');
+  for (const p of ['/spelregels', '/zo-werkt-de-app', '/voor-ouders', '/veelgestelde-vragen']) {
+    const r = await get(p);
+    assert.equal(r.status, 200, p);
+    assert.match(await r.text(), /class="btn small" href="\/app\/"/, `${p} heeft de knop naar de app`);
+  }
+  const app = await get('/app/');
+  assert.equal(app.status, 200);
+  assert.match(await app.text(), /\/app\/app\.js/);
+  assert.equal((await get('/app/stats')).status, 200);
+  for (const f of ['/app/app.js', '/app/style.css', '/app/sw.js', '/app/manifest.webmanifest', '/site.css', '/fonts/montserrat-latin-900-normal.woff2']) {
+    assert.equal((await get(f)).status, 200, f);
+  }
+  const manifest = await (await get('/app/manifest.webmanifest')).json();
+  assert.equal(manifest.start_url, '/app/');
+  assert.equal(manifest.scope, '/app/');
+  // doorverwijzingen, ook voor oude links van voor de verhuizing
+  const loc = async (p) => { const r = await get(p); return [r.status, r.headers.get('location')]; };
+  assert.deepEqual(await loc('/app'), [301, '/app/']);
+  assert.deepEqual(await loc('/?code=ABC123'), [302, '/app/?code=ABC123']);
+  assert.deepEqual(await loc('/stats'), [301, '/app/stats']);
+  assert.deepEqual(await loc('/spelregels/'), [301, '/spelregels']);
+  const nf = await get('/bestaat-niet');
+  assert.equal(nf.status, 404);
+  assert.match(await nf.text(), /href="\/app\/"/);
+  assert.equal((await get('/spelregels.html/../../server.js')).status !== 200, true);
+  const sitemap = await (await get('/sitemap.xml')).text();
+  assert.match(sitemap, /\/spelregels<\/loc>/);
+  assert.match(await (await get('/robots.txt')).text(), /Sitemap: .*\/sitemap\.xml/);
+});
+
 // ---------------------------------------------------------------- statistieken
 const getStats = async () => (await fetch(base + '/api/stats')).json();
 const flushAsync = () => new Promise((r) => setTimeout(r, 20));

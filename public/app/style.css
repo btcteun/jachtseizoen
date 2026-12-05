@@ -148,6 +148,8 @@ button:disabled { opacity: .45; }
 .silhouettes { margin: 10px 0 0; color: #2c2c31; }
 .runners { width: min(250px, 64vw); height: auto; display: block; }
 .actions { width: calc(100% - 44px); max-width: 420px; display: grid; gap: 12px; margin-top: auto; margin-bottom: 22px; }
+.home-links { display: flex; gap: 8px; justify-content: center; margin: -10px 0 6px; }
+.home-links .menu-btn { width: auto; display: inline-flex; align-items: center; gap: 4px; text-decoration: none; padding: 0 10px; font-family: inherit; }
 .footline { font-size: 9px; letter-spacing: .12em; color: #777; margin-bottom: 17px; text-align: center; padding: 0 22px; text-transform: uppercase; }
 .start-screen .bottom-stripe { width: 100%; margin-top: 0; }
 

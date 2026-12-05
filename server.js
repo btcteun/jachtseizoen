@@ -745,10 +745,11 @@ async function api(req, res, url) {
 }
 
 // ---------------------------------------------------------------- statische bestanden
+// Website op /, de app (PWA) op /app/. Gedeelde bestanden (lettertypes, iconen, Leaflet) staan in de root van public/.
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png',
-  '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
+  '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8',
 };
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -757,20 +758,71 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy':
     "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'",
 };
+// Websitepagina's (zonder .html in de URL); staan ook in sitemap.xml
+const SITE_PAGES = ['/', '/spelregels', '/zo-werkt-de-app', '/voor-ouders', '/veelgestelde-vragen'];
+
+function redirect(res, location, status = 301) {
+  res.writeHead(status, { Location: location, 'Cache-Control': 'no-cache' });
+  res.end();
+}
+// Basis-URL voor sitemap en robots.txt: SITE_URL, anders afgeleid van het verzoek.
+function siteUrl(req) {
+  if (process.env.SITE_URL) return process.env.SITE_URL.replace(/\/+$/, '');
+  const proto = CFG.trustProxy && req.headers['x-forwarded-proto'] ? String(req.headers['x-forwarded-proto']).split(',')[0].trim() : 'https';
+  const host = String(req.headers['x-forwarded-host'] && CFG.trustProxy ? req.headers['x-forwarded-host'] : req.headers.host || 'localhost')
+    .replace(/[^a-zA-Z0-9.:-]/g, '');
+  return `${proto === 'http' ? 'http' : 'https'}://${host}`;
+}
+function sendText(res, type, body) {
+  res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': type, 'Cache-Control': 'public, max-age=3600' });
+  res.end(body);
+}
+
 function serveStatic(req, res, url) {
-  let p = decodeURIComponent(url.pathname);
-  if (p === '/' || !path.extname(p)) p = '/index.html';
+  let p;
+  try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400); return res.end(); }
+  const qs = url.search || '';
+
+  // Oude links van voor de verhuizing van de app naar /app/
+  if (p === '/' && url.searchParams.has('code')) return redirect(res, '/app/' + qs, 302);
+  if (p === '/stats') return redirect(res, '/app/stats');
+  if (p === '/index.html') return redirect(res, '/');
+  if (p === '/app') return redirect(res, '/app/' + qs);
+
+  if (p === '/robots.txt') return sendText(res, TYPES['.txt'], `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${siteUrl(req)}/sitemap.xml\n`);
+  if (p === '/sitemap.xml') {
+    const base = siteUrl(req);
+    return sendText(res, TYPES['.xml'], `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${
+      [...SITE_PAGES, '/app/'].map((u) => `  <url><loc>${base}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
+  }
+
+  let status = 200;
+  if (p.startsWith('/app/') && !path.extname(p)) p = '/app/index.html'; // alle app-schermen (/app/, /app/stats)
+  else if (p === '/') p = '/index.html';
+  else if (p.length > 1 && p.endsWith('/') && SITE_PAGES.includes(p.slice(0, -1))) return redirect(res, p.slice(0, -1) + qs);
+  else if (!path.extname(p)) {
+    if (SITE_PAGES.includes(p)) p += '.html';
+    else { p = '/404.html'; status = 404; }
+  }
   const file = path.join(PUBLIC_DIR, path.normalize(p));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(404); return res.end('Niet gevonden'); }
-    const noCache = p === '/sw.js' || p === '/index.html';
-    res.writeHead(200, {
+    if (err) {
+      return fs.readFile(path.join(PUBLIC_DIR, '404.html'), (e2, page) => {
+        res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' });
+        res.end(e2 ? 'Niet gevonden' : page);
+      });
+    }
+    const ext = path.extname(file);
+    const noCache = ext === '.html' || p.endsWith('/sw.js') || ext === '.webmanifest';
+    const headers = {
       ...SECURITY_HEADERS,
-      'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
+      'Content-Type': TYPES[ext] || 'application/octet-stream',
       'Cache-Control': noCache ? 'no-cache' : 'public, max-age=3600',
-    });
-    res.end(data);
+    };
+    if (p === '/app/sw.js') headers['Service-Worker-Allowed'] = '/app/';
+    res.writeHead(status, headers);
+    res.end(req.method === 'HEAD' ? undefined : data);
   });
 }
 

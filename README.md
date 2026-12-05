@@ -16,8 +16,14 @@ De requirements staan in het document "Jachtseizoen-app: requirements v1".
 - **Pauze:** de spelleider pauzeert de jacht. Alle klokken staan dan stil en niemand deelt locatie.
 - **Offline/online-plek:** de app kiest steeds een willekeurige plek in het gebied, alleen zichtbaar voor boeven. De eerste boef die er is (binnen 15 m) gaat X minuten offline, de laatste deelt Y minuten live (elke 10 s) de locatie. X en Y stel je apart in.
 - **Logboek** van alles wat er gebeurt.
-- **Statistieken** op `/stats` (knop "Statistieken" op het startscherm): aantal spellen, afgerond, gemiddeld aantal spelers en speelduur, spellen per maand en een top van gemeenten. Zie hieronder.
+- **Statistieken** op `/app/stats` (knop "Statistieken" op het startscherm): aantal spellen, afgerond, gemiddeld aantal spelers en speelduur, spellen per maand en een top van gemeenten. Zie hieronder.
 - **Privacy:** spellen met alle locaties worden 3 uur na afloop automatisch gewist, en een spel dat nooit is afgesloten na 24 uur zonder activiteit. De live positie van een speler blijft op de server; andere spelers zien alleen wat de spelregels delen.
+
+## Website en app
+
+- **Website op `/`**: Nederlandstalige informatie voor spelers en ouders, gevonden worden in zoekmachines. Pagina's: `/` (home), `/spelregels`, `/zo-werkt-de-app`, `/voor-ouders`, `/veelgestelde-vragen`, plus `/sitemap.xml` en `/robots.txt` (de server maakt die zelf; zet `SITE_URL=https://jouwdomein.nl` voor de juiste adressen). Elke pagina heeft bovenin een knop "Open de app".
+- **App op `/app/`**: de PWA met eigen manifest (`start_url` en `scope` `/app/`) en service worker (`/app/sw.js`). De API blijft op `/api/`.
+- **Oude links blijven werken**: `/?code=XXXXXX` gaat naar `/app/?code=XXXXXX`, `/stats` naar `/app/stats`. De oude service worker op `/sw.js` ruimt zichzelf op, zodat de website niet uit een oude cache komt. Wie de app al op het beginscherm had, komt op de website uit en tikt op "Open de app"; daarna de app opnieuw op het beginscherm zetten.
 
 ## Screenshots
 
@@ -110,7 +116,8 @@ Thuis testen met één telefoon en een laptop: start met `JOIN_CHECK=off npm sta
 server.js          API, spelregels en spelklok (Node.js, geen afhankelijkheden)
 lib/geo.js         afstand en willekeurig punt in een cirkel
 lib/stats.js       statistieken (alleen tellers) en de gemeente-opzoeking via PDOK
-public/            de app: index.html, app.js, style.css, service worker, manifest, iconen
+public/            website: index.html, spelregels.html enz., site.css, img/; gedeeld: fonts/, iconen
+public/app/        de app: index.html, app.js, style.css, sounds.js, service worker, manifest
 public/vendor/     Leaflet 1.9.4 (kaart), lokaal meegeleverd
 test/              speltests (node --test)
 ```
@@ -119,4 +126,4 @@ Uitbreiden: nieuwe spelregels horen in `tick()` en `updateLocation()` in `server
 
 ## Kaart
 
-Kaarttegels komen van OpenStreetMap (© OpenStreetMap-bijdragers). Voor gebruik onder vrienden is dat prima; bij veel gebruik kun je een eigen tegelserver of een andere aanbieder instellen in `TILE_URL` in `public/app.js` (en in de Content-Security-Policy in `server.js`).
+Kaarttegels komen van OpenStreetMap (© OpenStreetMap-bijdragers). Voor gebruik onder vrienden is dat prima; bij veel gebruik kun je een eigen tegelserver of een andere aanbieder instellen in `TILE_URL` in `public/app/app.js` (en in de Content-Security-Policy in `server.js`).

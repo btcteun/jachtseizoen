@@ -298,7 +298,7 @@ const Wake = {
   },
   off() { this.wanted = false; if (this.lock) this.lock.release(); this.lock = null; },
 };
-window.addEventListener('popstate', () => { if (!Game.view) go(location.pathname === '/stats' ? 'stats' : 'home'); });
+window.addEventListener('popstate', () => { if (!Game.view) go(location.pathname === '/app/stats' ? 'stats' : 'home'); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && Wake.wanted) Wake.on();
   if (document.visibilityState === 'visible' && Game.view) Game.sendLocation(true);
@@ -335,13 +335,13 @@ function renderHome() {
         <button class="primary" id="join">MEEDOEN ${I.chev}</button>
         <button class="secondary" id="create">NIEUW SPEL ${I.chev}</button>
       </div>
-      <button class="menu-btn" id="stats" style="width:auto;margin:-10px 0 6px">STATISTIEKEN ${I.chev}</button>
+      <div class="home-links"><a class="menu-btn" href="/spelregels">SPELREGELS ${I.chev}</a><button class="menu-btn" id="stats">STATISTIEKEN ${I.chev}</button></div>
       <div class="footline">Geen account nodig · Speel samen buiten · Alles wordt na afloop gewist</div>
       ${STRIPE()}
     </div>`;
   $('#join').onclick = () => go('join');
   $('#create').onclick = () => go('create');
-  $('#stats').onclick = () => { history.pushState(null, '', '/stats'); go('stats'); };
+  $('#stats').onclick = () => { history.pushState(null, '', '/app/stats'); go('stats'); };
   if (s) $('#resume').onclick = () => go('game');
 }
 
@@ -355,7 +355,7 @@ async function renderStats() {
       <div class="content" id="statbody"><p class="muted center">Laden…</p></div>
       ${STRIPE(true)}
     </div>`;
-  $('#back').onclick = () => { history.replaceState(null, '', '/'); go('home'); };
+  $('#back').onclick = () => { history.replaceState(null, '', '/app/'); go('home'); };
   let st;
   try {
     const res = await fetch('/api/stats');
@@ -394,7 +394,7 @@ async function renderStats() {
 
     <div class="notice blue"><span class="notice-icon">${I.pin}</span><div><strong>Privacy</strong><p>We bewaren alleen aantallen per gemeente, geen namen of locaties.</p></div></div>
     <button class="secondary" id="tohome">${I.back}&nbsp; TERUG NAAR START</button>`;
-  $('#tohome').onclick = () => { history.replaceState(null, '', '/'); go('home'); };
+  $('#tohome').onclick = () => { history.replaceState(null, '', '/app/'); go('home'); };
 }
 
 // ------------------------------------------------------------------ meedoen
@@ -430,7 +430,7 @@ function renderJoin(prefill) {
       btn.textContent = 'MEEDOEN…';
       const r = await api('POST', `/${code}/join`, { name, location: pos });
       Session.set(r); Session.lastName = name;
-      history.replaceState(null, '', '/');
+      history.replaceState(null, '', '/app/');
       go('game');
     } catch (e) {
       $('#err').innerHTML = `<div class="error">${esc(e.message)}</div>`;
@@ -949,7 +949,7 @@ function renderLobby(el, v) {
   el.className = 'game-panel groot';
   const host = v.me.host;
   const s = v.settings;
-  const link = `${location.origin}/?code=${v.code}`;
+  const link = `${location.origin}/app/?code=${v.code}`;
   const j = Math.ceil(v.players.length / 2), bo = Math.floor(v.players.length / 2);
   el.innerHTML = `
     <div class="content lobby-content">
@@ -1153,8 +1153,8 @@ async function showMenu() {
 }
 
 // ------------------------------------------------------------------ start
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-if (location.pathname === '/stats') go('stats');
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' }).catch(() => {});
+if (location.pathname === '/app/stats') go('stats');
 else if (new URLSearchParams(location.search).get('code')) go('join');
 else if (Session.get()) go('game');
 else go('home');
