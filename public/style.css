@@ -277,10 +277,13 @@ details summary { cursor: pointer; padding: 6px 3px; font-size: 11px; letter-spa
 .ping-icon { color: var(--green); filter: drop-shadow(0 0 6px var(--green)) drop-shadow(0 0 1px #000); }
 .ping-icon.online { color: var(--red); filter: drop-shadow(0 0 8px var(--red)) drop-shadow(0 0 1px #000); }
 .ping-icon.mine { color: #48a0ff; filter: drop-shadow(0 0 8px var(--blue)) drop-shadow(0 0 1px #000); }
+/* boeven zien elkaar: live positie van medeboeven */
+.ping-icon.team { color: #c6ff3d; filter: drop-shadow(0 0 10px #c6ff3d) drop-shadow(0 0 1px #000); }
 .lbl { background: #121212e6; color: var(--text); border-radius: 6px; padding: 2px 7px; font-weight: 800; font-size: 11px; border: 1px solid #00ff6699; white-space: nowrap; letter-spacing: .02em; }
 .lbl.oud { opacity: .7; font-weight: 600; }
 .lbl.online { border-color: var(--red); color: #ff9a9a; }
 .lbl.mine { border-color: var(--blue); }
+.lbl.team { border-color: #c6ff3d; color: #e4ffa8; }
 .lbl.star { border-color: #ffca28; color: #ffca28; }
 .leaflet-tooltip.lbltip { background: transparent; border: 0; box-shadow: none; padding: 0; }
 .leaflet-tooltip.lbltip::before { display: none; }

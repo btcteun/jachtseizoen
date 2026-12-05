@@ -128,6 +128,55 @@ test('boeven zien elkaar als de spelleider dat instelt', async () => {
   assert.equal(av.players.find((p) => p.name === 'Bram').pings.length, 1);
 });
 
+test('boeven zien elkaar: live positie van medeboeven, direct na de start', async () => {
+  const s = await startManual({ boevenZienElkaar: true, spot: { enabled: false } });
+  s.g.players[s.a.playerId].live = null; s.g.players[s.b.playerId].live = null;
+  await loc(s, s.a, north(10));
+  await loc(s, s.b, north(-60));
+  // Geen interval afwachten: Anna ziet Bram meteen live
+  const av = await view(s, s.a);
+  const bram = av.players.find((p) => p.name === 'Bram');
+  assert.ok(bram.live, 'boef ziet live positie van medeboef');
+  assert.ok(Math.abs(bram.live.lat - north(-60).lat) < 1e-5);
+  assert.equal(av.players.find((p) => p.name === 'Anna').live, undefined, 'eigen positie komt van de eigen GPS');
+  assert.equal(av.players.find((p) => p.name === 'Leider').live, undefined, 'boef ziet jager niet live');
+  // Jagers krijgen nooit de live positie
+  const hv = await view(s, s.host);
+  assert.ok(hv.players.every((p) => p.live === undefined), 'jager ziet geen live posities');
+});
+
+test('boeven zien elkaar uit (standaard): geen live posities', async () => {
+  const s = await startManual({ spot: { enabled: false } });
+  await loc(s, s.a, north(10));
+  await loc(s, s.b, north(-60));
+  const av = await view(s, s.a);
+  assert.ok(av.players.every((p) => p.live === undefined));
+});
+
+test('boeven zien elkaar: live updates via de stream, alleen naar boeven', async () => {
+  const s = await startManual({ boevenZienElkaar: true, spot: { enabled: false } });
+  const open = async (who) => {
+    const ac = new AbortController();
+    const res = await fetch(`${base}/api/games/${s.code}/events?token=${who.token}`, { signal: ac.signal, headers: { 'X-Token': who.token } });
+    const reader = res.body.getReader();
+    let buf = '';
+    const msgs = [];
+    (async () => { try { for (;;) { const { value, done } = await reader.read(); if (done) break; buf += Buffer.from(value).toString(); let i; while ((i = buf.indexOf('\n\n')) >= 0) { const chunk = buf.slice(0, i); buf = buf.slice(i + 2); const d = chunk.split('\n').find((l) => l.startsWith('data: ')); if (d) msgs.push(JSON.parse(d.slice(6))); } } } catch {} })();
+    return { msgs, close: () => ac.abort() };
+  };
+  const sa = await open(s.a);
+  const sh = await open(s.host);
+  await new Promise((r) => setTimeout(r, 100));
+  const na = sa.msgs.length, nh = sh.msgs.length;
+  s.g.players[s.b.playerId].live = null;
+  await loc(s, s.b, north(-70));
+  await new Promise((r) => setTimeout(r, CFG.teamLiveMs + 300));
+  sa.close(); sh.close();
+  assert.ok(sa.msgs.length > na, 'boef krijgt update');
+  assert.ok(sa.msgs.at(-1).players.find((p) => p.name === 'Bram').live, 'met live positie');
+  assert.equal(sh.msgs.length, nh, 'jager krijgt geen extra update');
+});
+
 test('buiten het zoekgebied: wordt gelogd', async () => {
   const s = await startManual({ spot: { enabled: false } });
   s.g.players[s.a.playerId].live = null;

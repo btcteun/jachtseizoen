@@ -27,6 +27,7 @@ const CFG = {
   staleLocationSec: 90,
   maxPlayers: 40,
   visiblePings: 3,
+  teamLiveMs: 3000, // boeven zien elkaar: live positie hooguit elke 3 s bijwerken
   codeLength: 6,
   maxGames: Number(process.env.MAX_GAMES) || 5000,
   maxStreamsPerPlayer: 2,
@@ -71,6 +72,7 @@ function save() {
 }
 function deleteGame(code) {
   games.delete(code);
+  clearTimeout(teamTimers.get(code)?.timer); teamTimers.delete(code);
   for (const s of streams.get(code) || []) s.res.end();
   streams.delete(code);
 }
@@ -217,6 +219,12 @@ function newPlayer(name) {
 }
 
 // ---------------------------------------------------------------- weergave per speler
+// Mag boef `me` de live positie van medeboef `p` zien?
+function teamLive(g, me, p) {
+  return g.settings.boevenZienElkaar && (g.status === 'running' || g.status === 'paused')
+    && me.role === 'boef' && p.role === 'boef' && p.id !== me.id;
+}
+
 // Jagers zien de laatste 3 pings van elke boef. Boeven zien hun eigen pings,
 // die van andere boeven alleen als de spelleider dat heeft ingesteld, en
 // nooit de jagers.
@@ -231,6 +239,11 @@ function viewFor(g, me) {
     };
     const canSee = p.role === 'boef' && (me.role === 'jager' || p.id === me.id || (me.role === 'boef' && s.boevenZienElkaar) || g.status === 'finished');
     if (canSee) out.pings = p.pings.slice(-CFG.visiblePings);
+    // Boeven zien elkaar: medeboeven zien elkaars actuele (live) positie,
+    // niet alleen de pings die ook de jagers krijgen.
+    if (teamLive(g, me, p) && p.live && Date.now() - p.live.t <= CFG.staleLocationSec * 1000) {
+      out.live = { lat: p.live.lat, lng: p.live.lng, acc: p.live.acc, t: p.live.t };
+    }
     return out;
   });
   const view = {
@@ -268,6 +281,28 @@ function broadcast(g) {
     if (!me) { s.res.write('event: kicked\ndata: {}\n\n'); s.res.end(); set.delete(s); continue; }
     s.res.write(`data: ${JSON.stringify(viewFor(g, me))}\n\n`);
   }
+}
+// Alleen de boeven een nieuwe weergave sturen (live posities van medeboeven),
+// hooguit eens per CFG.teamLiveMs per spel. Wordt niet opgeslagen.
+const teamTimers = new Map(); // code -> { timer, sentAt } (niet in het spel-object: dat wordt opgeslagen)
+function broadcastTeam(g) {
+  const tt = teamTimers.get(g.code) || { timer: null, sentAt: 0 };
+  teamTimers.set(g.code, tt);
+  if (tt.timer) return;
+  const send = () => {
+    tt.timer = null;
+    tt.sentAt = Date.now();
+    if (!games.has(g.code)) { teamTimers.delete(g.code); return; }
+    const set = streams.get(g.code);
+    if (!set) return;
+    for (const s of set) {
+      const me = getPlayer(g, s.playerId);
+      if (me && me.role === 'boef') s.res.write(`data: ${JSON.stringify(viewFor(g, me))}\n\n`);
+    }
+  };
+  const wait = CFG.teamLiveMs - (Date.now() - tt.sentAt);
+  if (wait <= 0) send();
+  else { tt.timer = setTimeout(send, wait); tt.timer.unref?.(); }
 }
 function commit(g) {
   g.updatedAt = Date.now();
@@ -576,6 +611,7 @@ async function api(req, res, url) {
     if (me.live && Date.now() - me.live.t < 1500) return json(res, 200, { ok: true }); // te vaak
     updateLocation(g, me, body);
     if (g.dirty) commit(g);
+    else if (g.status === 'running' && g.settings.boevenZienElkaar && me.role === 'boef') broadcastTeam(g);
     return json(res, 200, { ok: true, outside: me.outside });
   }
 

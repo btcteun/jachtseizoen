@@ -623,19 +623,27 @@ function drawMap() {
     if (!p.pings || !p.pings.length) continue;
     const isOnline = p.onlineUntil != null;
     const mine = p.id === v.me.id;
+    const hasLive = !!p.live && !mine; // medeboef: live marker hieronder is leidend
     const color = mine ? '#0066ff' : '#00ff66';
     const pts = p.pings.map((x) => [x.lat, x.lng]);
     if (pts.length > 1) L.polyline(pts, { color, weight: 2, dashArray: '4 6', opacity: 0.6, interactive: false }).addTo(Game.layers);
     p.pings.forEach((pg, i) => {
       const last = i === p.pings.length - 1;
-      const m = last
+      const m = last && !hasLive
         ? L.marker([pg.lat, pg.lng], { icon: L.divIcon({ className: `ping-icon ${mine ? 'mine' : ''} ${isOnline ? 'online' : ''}`, html: I.mask, iconSize: [36, 36], iconAnchor: [18, 18] }) }).addTo(Game.layers)
         : L.circleMarker([pg.lat, pg.lng], { radius: 4, color, weight: 1, fillColor: color, fillOpacity: 0.4 }).addTo(Game.layers);
       if (pg.acc && last && pg.acc > 15) L.circle([pg.lat, pg.lng], { radius: pg.acc, color, weight: 1, fillOpacity: 0.05, interactive: false }).addTo(Game.layers);
       const ago = fmtAgo(now - Game.localTime(pg.t));
       m.bindTooltip(`<div class="lbl ${last ? '' : 'oud'} ${isOnline && last ? 'online' : ''} ${mine ? 'mine' : ''}">${esc(p.name)}${p.caught ? ' (gepakt)' : ''} · <span data-t="${pg.t}">${ago}</span></div>`,
-        { permanent: last, direction: 'top', offset: [0, last ? -12 : -6], className: 'lbltip' });
+        { permanent: last && !hasLive, direction: 'top', offset: [0, last && !hasLive ? -12 : -6], className: 'lbltip' });
     });
+  }
+  // Boeven zien elkaar: live positie van medeboeven
+  for (const p of v.players) {
+    if (!p.live || p.id === v.me.id) continue;
+    const m = L.marker([p.live.lat, p.live.lng], { icon: L.divIcon({ className: 'ping-icon team', html: I.mask, iconSize: [36, 36], iconAnchor: [18, 18] }), zIndexOffset: 500 }).addTo(Game.layers);
+    m.bindTooltip(`<div class="lbl team">${esc(p.name)}${p.caught ? ' (gepakt)' : ''} · live</div>`,
+      { permanent: true, direction: 'top', offset: [0, -12], className: 'lbltip' });
   }
   if (v.spot && !v.spot.done && v.me.role === 'boef' && !v.me.caught) {
     L.marker([v.spot.lat, v.spot.lng], { icon: L.divIcon({ className: 'spot-icon', html: I.star, iconSize: [34, 34], iconAnchor: [17, 17] }) })
