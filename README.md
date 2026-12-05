@@ -81,7 +81,11 @@ location / {
 }
 ```
 
-Spelgegevens staan in het volume `jachtseizoen-data` (`/data/games.json`), zodat een herstart een lopend spel niet wist.
+Spelgegevens en statistieken staan op de host in `./data` (`games.json` en `stats.json`), via een bind mount op `/data`. Een herstart of herbouw wist ze dus niet. De container draait als gebruiker `node` (uid 1000), dus maak de map eenmalig schrijfbaar:
+
+```bash
+mkdir -p data && sudo chown 1000:1000 data
+```
 
 ### Instellingen (omgevingsvariabelen)
 
