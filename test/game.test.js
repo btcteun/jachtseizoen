@@ -346,7 +346,7 @@ test('website op /, app op /app/', async () => {
   for (const p of ['/spelregels', '/zo-werkt-de-app', '/voor-ouders', '/veelgestelde-vragen']) {
     const r = await get(p);
     assert.equal(r.status, 200, p);
-    assert.match(await r.text(), /class="btn small" href="\/app\/"/, `${p} heeft de knop naar de app`);
+    assert.match(await r.text(), /class="btn btn-sm" href="\/app\/"/, `${p} heeft de knop naar de app`);
   }
   const app = await get('/app/');
   assert.equal(app.status, 200);
