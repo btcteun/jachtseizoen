@@ -814,11 +814,19 @@ function serveStatic(req, res, url) {
       });
     }
     const ext = path.extname(file);
-    const noCache = ext === '.html' || p.endsWith('/sw.js') || ext === '.webmanifest';
+    // HTML, CSS, JS en manifest altijd even navragen (met ETag, dus meestal een kleine 304), zodat een nieuwe
+    // versie meteen zichtbaar is. Lettertypes, iconen en plaatjes veranderen zelden en mogen een dag in de cache.
+    const revalidate = ['.html', '.css', '.js', '.webmanifest', '.json', '.txt', '.xml'].includes(ext);
+    const etag = '"' + crypto.createHash('sha1').update(data).digest('base64url').slice(0, 20) + '"';
+    if (status === 200 && req.headers['if-none-match'] === etag) {
+      res.writeHead(304, { ETag: etag, 'Cache-Control': revalidate ? 'no-cache' : 'public, max-age=86400' });
+      return res.end();
+    }
     const headers = {
       ...SECURITY_HEADERS,
       'Content-Type': TYPES[ext] || 'application/octet-stream',
-      'Cache-Control': noCache ? 'no-cache' : 'public, max-age=3600',
+      'Cache-Control': revalidate ? 'no-cache' : 'public, max-age=86400',
+      ETag: etag,
     };
     if (p === '/app/sw.js') headers['Service-Worker-Allowed'] = '/app/';
     res.writeHead(status, headers);

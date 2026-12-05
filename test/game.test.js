@@ -371,6 +371,12 @@ test('website op /, app op /app/', async () => {
   const sitemap = await (await get('/sitemap.xml')).text();
   assert.match(sitemap, /\/spelregels<\/loc>/);
   assert.match(await (await get('/robots.txt')).text(), /Sitemap: .*\/sitemap\.xml/);
+  // nieuwe versies meteen zichtbaar: CSS opnieuw navragen met ETag
+  const css = await get('/site.css');
+  assert.equal(css.headers.get('cache-control'), 'no-cache');
+  const etag = css.headers.get('etag');
+  assert.ok(etag);
+  assert.equal((await fetch(base + '/site.css', { headers: { 'If-None-Match': etag } })).status, 304);
 });
 
 // ---------------------------------------------------------------- statistieken
