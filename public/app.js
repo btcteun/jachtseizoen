@@ -625,15 +625,26 @@ function onView(v) {
       if (v.status === 'running' && prev.status === 'lobby') { buzz([300, 100, 300]); toast('Het spel is gestart!'); }
       if (v.status === 'paused') { buzz(200); toast('Pauze!'); }
       if (v.status === 'running' && prev.status === 'paused') { buzz(200); toast('De jacht gaat verder!'); }
-      if (v.status === 'finished') buzz([500, 100, 500]);
+      if (v.status === 'finished') {
+        buzz([500, 100, 500]);
+        if (v.winner && v.me.role) Sound.play(v.winner === v.me.role ? 'gewonnen' : 'verloren');
+      }
     }
     if (prev.me.role !== v.me.role && v.me.role) toast(v.me.role === 'jager' ? 'Je bent JAGER!' : 'Je bent BOEF!', 4000);
-    if (!prev.me.caught && v.me.caught) { buzz([400, 100, 400]); toast('Je bent gepakt!'); }
+    if (!prev.me.caught && v.me.caught) {
+      buzz([400, 100, 400]); toast('Je bent gepakt!');
+      if (v.status !== 'finished') Sound.play('verloren'); // bij het einde klinkt het eindgeluid al
+    }
     if (prev.me.caught && !v.me.caught && v.status === 'running') { buzz(300); toast('Je bent weer in het spel!'); }
     if (!prev.me.offlineUntil && v.me.offlineUntil) { buzz([100, 50, 100]); toast('Je bent offline! Niemand ziet je.', 4000); }
     if (!prev.me.onlineUntil && v.me.onlineUntil) { buzz([400, 100, 400]); toast('Je deelt nu LIVE je locatie!', 4000); }
     if (v.spot && (!prev.spot || prev.spot.createdAt !== v.spot.createdAt) && v.me.role === 'boef') { buzz([100, 50, 100, 50, 100]); toast('Nieuwe geheime plek op de kaart!', 4000); }
   }
+  // Alarm voor iedereen als er een locatie gedeeld is (logboekregel van het type 'ping').
+  const lastPing = Math.max(0, ...v.log.filter((l) => l.kind === 'ping').map((l) => l.t));
+  if (prev && Game.lastPingT != null && lastPing > Game.lastPingT && v.status === 'running') { buzz([200, 100, 200]); Sound.play('locatie'); }
+  Game.lastPingT = lastPing;
+
   if (v.status === 'running' || v.status === 'paused' || v.status === 'lobby') Wake.on(); else Wake.off();
 
   // Vangverzoek voor mij als boef
@@ -734,6 +745,8 @@ function updateBanners() {
     outside = distance(pos, a.center) > a.radius;
     if (outside) b.push(['danger', `${I.warn} Buiten zoekgebied! ${I.warn}<br><small>Ga ${fmtDist(distance(pos, a.center) - a.radius)} terug</small>`]);
     if (outside && !Game.wasOutside) buzz([500, 200, 500, 200, 500]);
+    // Sirene bij het verlaten van het gebied, en elke 10 s zolang je buiten bent.
+    if (outside && (!Game.wasOutside || Date.now() - (Game.outsideSoundAt || 0) > 10000)) { Sound.play('gebied'); Game.outsideSoundAt = Date.now(); }
     Game.wasOutside = outside;
   }
   $('#game').classList.toggle('outside', outside);
@@ -952,11 +965,13 @@ async function showMenu() {
     { label: 'Logboek', cls: 'secondary', value: 'log' },
     { label: 'Kaart: naar gebied', cls: 'secondary', value: 'fit' },
     { label: 'Kaart: naar mij', cls: 'secondary', value: 'me' },
+    { label: Sound.enabled ? '🔊 Geluid uitzetten' : '🔇 Geluid aanzetten', cls: 'secondary', value: 'sound' },
     { label: 'Spel verlaten', cls: 'primary danger-btn', value: 'leave' },
   ], { close: true });
   if (choice === 'log') showLog();
   if (choice === 'fit' && v && v.settings.area) Game.map.fitBounds(L.latLng(v.settings.area.center.lat, v.settings.area.center.lng).toBounds(v.settings.area.radius * 2));
   if (choice === 'me' && Geo.pos) Game.map.setView([Geo.pos.lat, Geo.pos.lng], 17);
+  if (choice === 'sound') { Sound.enabled = !Sound.enabled; toast(Sound.enabled ? 'Geluid staat aan' : 'Geluid staat uit'); if (Sound.enabled) Sound.play('locatie'); }
   if (choice === 'leave') {
     const sure = await modal('<h2>Weet je het zeker?</h2><p>Je kunt daarna niet meer terug in dit spel.</p>',
       [{ label: 'Verlaten', cls: 'primary danger-btn', value: true }, { label: 'Blijven', cls: 'secondary', value: false }], { icon: I.warn });

@@ -253,6 +253,7 @@ function viewFor(g, me) {
     hostId: g.hostId,
     clock: { gameMs: gt, serverTime: Date.now(), running: g.status === 'running' },
     endReason: g.endReason || null,
+    winner: g.winner || null,
     me: {
       id: me.id, name: me.name, role: me.role, host: me.id === g.hostId, caught: me.caught,
       nextPingAt: me.nextPingAt, offlineUntil: me.offlineUntil, onlineUntil: me.onlineUntil,
@@ -342,12 +343,14 @@ function catchTarget(g) {
   return t > 0 ? Math.min(t, n) : n;
 }
 
-function endGame(g, reason) {
+// winner: 'jagers', 'boeven' of null (bijv. gestopt door de spelleider)
+function endGame(g, reason, winner = null) {
   if (g.status === 'finished') return;
   if (g.clock.since) { g.clock.acc = gameNow(g); g.clock.since = null; }
   g.status = 'finished';
   g.finishedAt = Date.now();
   g.endReason = reason;
+  g.winner = winner;
   stats.onFinish(g, g.clock.acc);
   for (const p of players(g)) p.pendingCatch = null;
   log(g, `Het spel is afgelopen: ${reason}`, 'end');
@@ -430,7 +433,7 @@ function tick(g) {
   // Einde
   if (s.mode === 'time' && gt >= s.durationMin * MIN) {
     const free = activeBoeven(g).length;
-    endGame(g, free > 0 ? `de tijd is om. ${free} boef/boeven niet gepakt.` : 'de tijd is om.');
+    endGame(g, free > 0 ? `de tijd is om. ${free} boef/boeven niet gepakt.` : 'de tijd is om.', free > 0 ? 'boeven' : 'jagers');
   }
 
   if (g.dirty) commit(g);
@@ -642,7 +645,7 @@ async function api(req, res, url) {
       log(g, `${me.name} is gepakt door ${hunter?.name || 'een jager'}!`, 'caught');
       if (g.settings.mode === 'catch') {
         const caughtCount = boeven(g).filter((b) => b.caught).length;
-        if (caughtCount >= catchTarget(g)) endGame(g, `de jagers hebben ${caughtCount} boef/boeven gepakt.`);
+        if (caughtCount >= catchTarget(g)) endGame(g, `de jagers hebben ${caughtCount} boef/boeven gepakt.`, 'jagers');
       }
       if (g.spot && !g.spot.done) {
         g.spot.arrived = g.spot.arrived.filter((x) => x !== me.id);

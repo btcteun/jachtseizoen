@@ -226,6 +226,7 @@ test('vaste tijd: spel stopt als de tijd om is', async () => {
   advance(s.g, 30 * MIN);
   assert.equal(s.g.status, 'finished');
   assert.match(s.g.endReason, /tijd is om/);
+  assert.equal(s.g.winner, 'boeven', 'niet alle boeven gepakt: boeven winnen');
 });
 
 test('tot gepakt: stopt bij ingesteld aantal', async () => {
@@ -233,6 +234,8 @@ test('tot gepakt: stopt bij ingesteld aantal', async () => {
   await call('POST', `/${s.code}/catch`, { playerId: s.b.playerId }, s.host.token);
   await call('POST', `/${s.code}/confirm-catch`, { accept: true }, s.b.token);
   assert.equal(s.g.status, 'finished');
+  assert.equal(s.g.winner, 'jagers');
+  assert.equal((await view(s, s.b)).winner, 'jagers', 'winnaar staat in de weergave');
 });
 
 test('offline/online-plek: eerste offline, laatste live, elk met eigen tijd', async () => {
