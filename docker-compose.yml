@@ -11,6 +11,6 @@ services:
     environment:
       - TZ=Europe/Amsterdam
       - TRUST_PROXY=1 # echte IP uit X-Forwarded-For (voor limieten); alleen achter je reverse proxy
-      # - SITE_URL=https://jouwdomein.nl # voor sitemap.xml en robots.txt
+      - SITE_URL=https://onlinejachtseizoen.nl # voor sitemap.xml en robots.txt
       # - JOIN_RADIUS_M=50
       # - DELETE_AFTER_FINISH_HOURS=3
