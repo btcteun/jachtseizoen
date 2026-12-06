@@ -12,12 +12,14 @@ const path = require('path');
 const crypto = require('crypto');
 const G = require('./lib/geo');
 const { createStats } = require('./lib/stats');
+const { createPaths } = require('./lib/paths');
 
 const CFG = {
   port: Number(process.env.PORT) || 3000,
   dataFile: process.env.DATA_FILE || path.join(__dirname, 'data', 'games.json'),
   statsFile: process.env.STATS_FILE || null, // standaard: stats.json naast games.json
   statsRegion: process.env.STATS_REGION !== 'off', // gemeente opzoeken via PDOK
+  publicPaths: process.env.PUBLIC_PATHS !== 'off', // geheime plek alleen op openbare paden (OpenStreetMap)
   joinRadiusM: Number(process.env.JOIN_RADIUS_M) || 50, // meedoen alleen binnen zoveel meter van de spelleider
   joinCheck: process.env.JOIN_CHECK !== 'off', // 'off' alleen voor testen
   deleteAfterFinishH: Number(process.env.DELETE_AFTER_FINISH_HOURS) || 3,
@@ -52,6 +54,9 @@ const games = new Map();
 // Statistieken (alleen tellers; worden niet met de spellen gewist)
 const stats = createStats({ file: CFG.statsFile || path.join(path.dirname(CFG.dataFile), 'stats.json'), region: CFG.statsRegion });
 
+// Openbare wegen en paden per spel, voor de geheime plek (alleen in het geheugen)
+const paths = createPaths({ enabled: CFG.publicPaths });
+
 // ---------------------------------------------------------------- opslag
 function load() {
   try {
@@ -72,6 +77,7 @@ function save() {
 }
 function deleteGame(code) {
   games.delete(code);
+  paths.forget(code);
   clearTimeout(teamTimers.get(code)?.timer); teamTimers.delete(code);
   for (const s of streams.get(code) || []) s.res.end();
   streams.delete(code);
@@ -348,6 +354,7 @@ function startGame(g) {
   }
   const modeText = s.mode === 'time' ? `speeltijd ${s.durationMin} min` : `tot ${catchTarget(g)} boef/boeven gepakt zijn`;
   log(g, `Het spel is gestart (${modeText}). Boeven delen elke ${s.intervalMin} min hun locatie.`, 'start');
+  if (s.spot.enabled) paths.prepare(g.code, s.area); // niet afwachten: tot de paden er zijn, geldt een willekeurig punt
   stats.onStart(g); // niet afwachten: de gemeente-opzoeking mag de start niet ophouden
 }
 
@@ -362,6 +369,7 @@ function endGame(g, reason, winner = null) {
   if (g.status === 'finished') return;
   if (g.clock.since) { g.clock.acc = gameNow(g); g.clock.since = null; }
   g.status = 'finished';
+  paths.forget(g.code);
   g.finishedAt = Date.now();
   g.endReason = reason;
   g.winner = winner;
@@ -438,7 +446,7 @@ function tick(g) {
   if (s.spot.enabled && g.spotNextAt != null && gt >= g.spotNextAt) {
     g.spotNextAt = gt + s.spot.everyMin * MIN;
     if (activeBoeven(g).length > 0) {
-      const pt = G.randomPointInArea(s.area);
+      const pt = paths.randomPoint(g.code, s.area);
       g.spot = { lat: pt.lat, lng: pt.lng, createdAt: gt, arrived: [], done: false };
       log(g, `Nieuwe plek gekozen! De eerste boef daar gaat ${s.spot.offlineMin} min offline, de laatste deelt ${s.spot.onlineMin} min live.`, 'spot');
     }
@@ -867,4 +875,4 @@ if (require.main === module) {
   process.on('SIGINT', shutdown);
 }
 
-module.exports = { server, games, CFG, tick, gameNow, stats, counters };
+module.exports = { server, games, CFG, tick, gameNow, stats, paths, counters };

@@ -7,10 +7,12 @@ const path = require('path');
 
 process.env.DATA_FILE = path.join(os.tmpdir(), `js-test-${process.pid}.json`);
 process.env.STATS_FILE = path.join(os.tmpdir(), `js-test-stats-${process.pid}.json`);
-const { server, games, tick, stats, counters, CFG } = require('../server');
+const { server, games, tick, stats, paths, counters, CFG } = require('../server');
 // Geen netwerk in tests: de gemeente-opzoeking wordt vervangen.
 const lookups = [];
 stats.setLookup(async (lat, lon) => { lookups.push([lat, lon]); return 'Testgemeente'; });
+// Ook de openbare paden (Overpass) niet echt ophalen: standaard geen paden, dus een willekeurig punt.
+paths.setLookup(async () => []);
 const MIN = 60000;
 
 let base;
@@ -515,3 +517,50 @@ test('maximaal 2 live-verbindingen per speler', async () => {
   assert.ok(done);
   for (const c of ctrls) c.abort();
 });
+
+test('geheime plek ligt op een openbaar pad', async () => {
+  const P = require('../lib/paths');
+  // Twee 'straten' door het gebied: een oost-west en een noord-zuid, en één ver buiten het gebied.
+  const ew = [-400, -200, 0, 200, 400].map((m) => ({ lat: HOME.lat + 100 / 111320, lng: HOME.lng + m / (111320 * Math.cos(HOME.lat * Math.PI / 180)) }));
+  const ns = [-400, -200, 0, 200, 400].map((m) => north(m, { lat: HOME.lat, lng: HOME.lng - 0.001 }));
+  const far = [north(5000), north(5200)];
+  const asked = [];
+  paths.setLookup(async (b) => { asked.push(b); return [ew, ns, far]; });
+  try {
+    const s = await startManual({ intervalMin: 5, spot: { enabled: true, everyMin: 15, offlineMin: 3, onlineMin: 6 } });
+    await paths.prepare(s.g.code, s.g.settings.area); // wacht tot de start-opzoeking klaar is
+    assert.equal(asked.length, 1, 'één keer opgehaald per spel');
+    assert.ok(asked[0].south < HOME.lat && asked[0].north > HOME.lat, 'kader om het gebied');
+    const segs = P.toSegments([ew, ns, far], s.g.settings.area);
+    for (let i = 0; i < 100; i++) {
+      const pt = paths.randomPoint(s.g.code, s.g.settings.area);
+      const onEw = Math.abs(pt.lat - ew[0].lat) < 1e-9;
+      const onNs = Math.abs(pt.lng - ns[0].lng) < 1e-9;
+      assert.ok(onEw || onNs, 'punt ligt op een van de straten');
+      assert.ok(G_dist(pt, HOME) <= 500 * 0.85 + 1, 'binnen het gebied');
+    }
+    assert.ok(segs.every((x) => G_dist(x.a, HOME) < 1000), 'straat buiten het gebied telt niet mee');
+    advance(s.g, 15 * MIN);
+    assert.ok(s.g.spot, 'plek gekozen');
+    assert.ok(Math.abs(s.g.spot.lat - ew[0].lat) < 1e-9 || Math.abs(s.g.spot.lng - ns[0].lng) < 1e-9, 'plek op een straat');
+  } finally {
+    paths.setLookup(async () => []);
+  }
+});
+
+test('geheime plek: zonder paden (of als ophalen mislukt) toch een plek in het gebied', async () => {
+  paths.setLookup(async () => { throw new Error('geen netwerk'); });
+  const warn = console.warn; console.warn = () => {};
+  try {
+    const s = await startManual({ intervalMin: 5, spot: { enabled: true, everyMin: 15, offlineMin: 3, onlineMin: 6 } });
+    await paths.prepare(s.g.code, s.g.settings.area);
+    advance(s.g, 15 * MIN);
+    assert.ok(s.g.spot, 'plek gekozen');
+    assert.ok(G_dist(s.g.spot, HOME) <= 500, 'binnen het gebied');
+  } finally {
+    console.warn = warn;
+    paths.setLookup(async () => []);
+  }
+});
+
+function G_dist(a, b) { return require('../lib/geo').distance(a, b); }

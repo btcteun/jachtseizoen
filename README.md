@@ -1,6 +1,6 @@
 # Jachtseizoen
 
-Een web-app (PWA) voor het buitenspel Jachtseizoen: boeven vluchten en delen automatisch hun locatie, jagers proberen ze binnen een zoekgebied te pakken. Geen accounts, geen app store, geen externe diensten behalve de kaarttegels van OpenStreetMap en (voor de statistieken) de PDOK Locatieserver.
+Een web-app (PWA) voor het buitenspel Jachtseizoen: boeven vluchten en delen automatisch hun locatie, jagers proberen ze binnen een zoekgebied te pakken. Geen accounts, geen app store, geen externe diensten behalve de kaarttegels van OpenStreetMap, de Overpass API (openbare paden voor de geheime plek) en (voor de statistieken) de PDOK Locatieserver.
 
 De requirements staan in het document "Jachtseizoen-app: requirements v1".
 
@@ -47,6 +47,14 @@ De server houdt alleen tellers bij, in `stats.json` naast `games.json` (in Docke
 - **Gemeente:** bij de start van een spel zoekt de server één keer de gemeente op van het middelpunt van het zoekgebied, via de gratis [PDOK Locatieserver](https://www.pdok.nl/) van de Nederlandse overheid (geen account nodig). Het middelpunt gaat daarbij afgerond op 2 decimalen (ongeveer 1 km) mee. Alleen de gemeentenaam en een teller worden bewaard. Mislukt de opzoeking of ligt het gebied in het buitenland, dan telt het spel onder "Onbekend / buitenland". De start van het spel wacht niet op deze opzoeking.
 - Met `STATS_REGION=off` doet de server geen PDOK-aanroep en komt alles onder "Onbekend".
 - De tellers zijn op te vragen via `GET /api/stats` (JSON).
+
+## Geheime plek op openbare paden
+
+De geheime plek (offline/online) komt altijd op een openbare straat of een openbaar pad te liggen, niet in een tuin of huis. Bij de start van een spel haalt de server daarvoor één keer de wegen en paden in het zoekgebied op uit OpenStreetMap, via de gratis [Overpass API](https://overpass-api.de/) (geen account nodig). Daarbij gaat alleen het rechthoekige kader om het zoekgebied mee, geen spelers of namen. De paden blijven alleen in het geheugen en verdwijnen als het spel afgelopen is.
+
+- Meegenomen: voetpaden, fietspaden, woonstraten, woonerven, voetgangersgebieden, onverharde paden en rustige wegen. Niet: drukke doorgaande wegen, opritten en paden met `access=private`.
+- Duurt het ophalen lang of mislukt het (ook na één nieuwe poging), dan valt de plek terug op een willekeurig punt in het gebied. De start van het spel wacht er niet op.
+- Met `PUBLIC_PATHS=off` doet de server geen Overpass-aanroep. Met `OVERPASS_URL` kies je een andere Overpass-server.
 
 ## Belangrijk om te weten
 
@@ -99,6 +107,8 @@ mkdir -p data && sudo chown 1000:1000 data
 | `DELETE_IDLE_HOURS` | 24 | Spel zonder activiteit wordt na zoveel uur gewist |
 | `JOIN_CHECK` | aan | Zet op `off` om de 50 m-controle uit te zetten (alleen voor testen) |
 | `STATS_REGION` | aan | Zet op `off` om geen gemeente op te zoeken via PDOK |
+| `PUBLIC_PATHS` | aan | Zet op `off` om de geheime plek niet op openbare paden te leggen (geen Overpass-aanroep) |
+| `OVERPASS_URL` | `https://overpass-api.de/api/interpreter` | Overpass-server voor de openbare paden |
 | `TRUST_PROXY` | uit | Zet op `1` achter een reverse proxy, zodat de limieten per echt IP-adres tellen (staat aan in `docker-compose.yml`). Niet aanzetten als de app direct aan internet hangt. |
 | `MAX_GAMES` | 5000 | Maximaal aantal spellen tegelijk |
 | `STATS_FILE` | `stats.json` naast `games.json` | Bestand voor de statistieken |
@@ -120,6 +130,7 @@ Thuis testen met één telefoon en een laptop: start met `JOIN_CHECK=off npm sta
 server.js          API, spelregels en spelklok (Node.js, geen afhankelijkheden)
 lib/geo.js         afstand en willekeurig punt in een cirkel
 lib/stats.js       statistieken (alleen tellers) en de gemeente-opzoeking via PDOK
+lib/paths.js       openbare wegen en paden (OpenStreetMap/Overpass) voor de geheime plek
 public/            website: index.html, spelregels.html enz., site.css, img/; gedeeld: fonts/, iconen
 public/app/        de app: index.html, app.js, style.css, sounds.js, service worker, manifest
 public/vendor/     Leaflet 1.9.4 (kaart), lokaal meegeleverd
